@@ -30,8 +30,14 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
+        const videoElement = videoRef.current;
+        videoElement.srcObject = stream;
+        videoElement.onloadedmetadata = () => {
+          videoElement.play().catch(err => {
+            console.error("Error playing video:", err);
+            // Optionally show a toast notification for play error
+          });
+        };
         streamRef.current = stream;
         setIsCameraActive(true);
       }
@@ -46,6 +52,10 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       setIsCameraActive(false);
+      if (videoRef.current) {
+        videoRef.current.srcObject = null; // Clear srcObject
+        videoRef.current.onloadedmetadata = null; // Clean up event listener
+      }
     }
   }, []);
 
