@@ -1,0 +1,32 @@
+import React from 'react';
+import { Button } from "@/components/ui/button";
+
+interface WelcomeScreenProps {
+  onGetStarted: () => void;
+}
+
+const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 text-white p-4">
+      <div className="text-center max-w-2xl">
+        <h1 className="text-5xl md:text-6xl font-extrabold mb-6 leading-tight">
+          Sign Language Translator
+        </h1>
+        <p className="text-xl md:text-2xl mb-8 opacity-90">
+          Train custom hand gesture recognition models and test real-time sign language detection through your webcam.
+        </p>
+        <Button
+          onClick={onGetStarted}
+          className="bg-white text-blue-600 hover:bg-gray-100 hover:text-blue-700 text-lg px-8 py-4 rounded-full shadow-lg transition-all duration-300 ease-in-out transform hover:scale-105"
+        >
+          Get Started
+        </Button>
+        <p className="mt-12 text-sm opacity-70">
+          Made by Praneeth Pranavi Siddarth
+        </p>
+      </div>
+    </div>
+  );
+};
+
+export default WelcomeScreen;
