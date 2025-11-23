@@ -18,7 +18,7 @@ interface TranslationScreenProps {
   onTrainMore: () => void;
 }
 
-const STABILITY_THRESHOLD = 7; // Increased number of consecutive detections before updating UI
+const STABILITY_THRESHOLD = 5; // Number of consecutive detections before updating UI
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
@@ -62,12 +62,12 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
 
     if (isDetecting && isCameraActive && allTrainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
-      const intervalTime = detectionMode === 'word' ? 750 : 1000; // Increased interval for word detection
+      const intervalTime = detectionMode === 'word' ? 500 : 1000; // Adjusted interval for word detection
 
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
         if (currentLandmarks) {
-          const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 1.0); // Threshold remains 1.0
+          const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 1.5); // Adjusted threshold to 1.5
 
           // Logic for detection stability
           if (detectedSignName && detectedSignName === lastStableSignRef.current) {
