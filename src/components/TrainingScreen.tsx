@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,7 +8,9 @@ import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
 import { Sign } from "@/types";
 import { v4 as uuidv4 } from "uuid";
-import { Trash2, Camera, Play, Pause } from "lucide-react";
+import { Trash2, Camera } from "lucide-react";
+import HandLandmarks from "./HandLandmarks"; // Import the new component
+import { Results } from "@mediapipe/hands"; // Import Results type
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
@@ -22,49 +26,8 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   onNext,
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-
-  const startCamera = useCallback(async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) {
-        const videoElement = videoRef.current;
-        videoElement.srcObject = stream;
-        videoElement.onloadedmetadata = () => {
-          videoElement.play().catch(err => {
-            console.error("Error playing video:", err);
-            // Optionally show a toast notification for play error
-          });
-        };
-        streamRef.current = stream;
-        setIsCameraActive(true);
-      }
-    } catch (err) {
-      console.error("Error accessing camera:", err);
-      // Optionally show a toast notification for camera access error
-    }
-  }, []);
-
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setIsCameraActive(false);
-      if (videoRef.current) {
-        videoRef.current.srcObject = null; // Clear srcObject
-        videoRef.current.onloadedmetadata = null; // Clean up event listener
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    startCamera();
-    return () => {
-      stopCamera();
-    };
-  }, [startCamera, stopCamera]);
+  const [isCameraActive, setIsCameraActive] = useState(true); // Camera starts active by default
+  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
 
   const handleAddSign = () => {
     if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
@@ -77,6 +40,12 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   };
 
   const handleCaptureSample = (signId: string) => {
+    if (!currentHandLandmarks || !currentHandLandmarks.multiHandLandmarks || currentHandLandmarks.multiHandLandmarks.length === 0) {
+      console.warn("No hand landmarks detected to capture.");
+      // Optionally show a toast notification
+      return;
+    }
+
     setTrainedSigns((prev) =>
       prev.map((sign) =>
         sign.id === signId && sign.samples < MAX_SAMPLES
@@ -84,7 +53,8 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
           : sign
       )
     );
-    // In a real app, you'd capture an image/data from videoRef here
+    // In a real app, you'd save the `currentHandLandmarks` data here
+    console.log(`Captured sample for ${signId}:`, currentHandLandmarks.multiHandLandmarks);
   };
 
   const handleClearSamples = (signId: string) => {
@@ -110,20 +80,13 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
             <CardTitle className="text-2xl">Webcam Feed</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
-              <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
-              {!isCameraActive && (
-                <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
-                  Camera not active.
-                </div>
-              )}
-            </div>
+            <HandLandmarks isActive={isCameraActive} onResults={setCurrentHandLandmarks} />
             <div className="flex space-x-2">
-              <Button onClick={startCamera} disabled={isCameraActive}>
-                <Play className="mr-2 h-4 w-4" /> Start Camera
+              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
+                Start Camera
               </Button>
-              <Button onClick={stopCamera} disabled={!isCameraActive}>
-                <Pause className="mr-2 h-4 w-4" /> Stop Camera
+              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
+                Stop Camera
               </Button>
             </div>
           </CardContent>
@@ -170,7 +133,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                       variant="outline"
                       size="sm"
                       onClick={() => handleCaptureSample(sign.id)}
-                      disabled={sign.samples >= MAX_SAMPLES || !isCameraActive}
+                      disabled={sign.samples >= MAX_SAMPLES || !isCameraActive || !currentHandLandmarks?.multiHandLandmarks?.length}
                       className="flex items-center"
                     >
                       <Camera className="mr-2 h-4 w-4" /> Capture ({sign.samples}/{MAX_SAMPLES})

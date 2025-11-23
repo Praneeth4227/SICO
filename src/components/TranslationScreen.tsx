@@ -1,8 +1,12 @@
+"use client";
+
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
 import { Play, Pause, RotateCcw } from "lucide-react";
+import HandLandmarks from "./HandLandmarks"; // Import the new component
+import { Results } from "@mediapipe/hands"; // Import Results type
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -13,45 +17,11 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
   onTrainMore,
 }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isCameraActive, setIsCameraActive] = useState(true); // Camera starts active by default
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Detecting...");
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-
-  const startCamera = useCallback(async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) {
-        const videoElement = videoRef.current;
-        videoElement.srcObject = stream;
-        videoElement.onloadedmetadata = () => {
-          videoElement.play().catch(err => {
-            console.error("Error playing video:", err);
-            // Optionally show a toast notification for play error
-          });
-        };
-        streamRef.current = stream;
-        setIsCameraActive(true);
-      }
-    } catch (err) {
-      console.error("Error accessing camera:", err);
-      // Optionally show a toast notification for camera access error
-    }
-  }, []);
-
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setIsCameraActive(false);
-      if (videoRef.current) {
-        videoRef.current.srcObject = null; // Clear srcObject
-        videoRef.current.onloadedmetadata = null; // Clean up event listener
-      }
-    }
-  }, []);
+  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
 
   const startDetection = useCallback(() => {
     if (trainedSigns.length === 0) {
@@ -61,11 +31,16 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     setIsDetecting(true);
     setRecognizedSign("Detecting...");
     detectionIntervalRef.current = setInterval(() => {
-      // Placeholder for actual ML detection
-      const randomIndex = Math.floor(Math.random() * trainedSigns.length);
-      setRecognizedSign(trainedSigns[randomIndex].name);
+      // Placeholder for actual ML detection using currentHandLandmarks
+      // For now, it will randomly pick a trained sign.
+      if (currentHandLandmarks && currentHandLandmarks.multiHandLandmarks && currentHandLandmarks.multiHandLandmarks.length > 0) {
+        const randomIndex = Math.floor(Math.random() * trainedSigns.length);
+        setRecognizedSign(trainedSigns[randomIndex].name);
+      } else {
+        setRecognizedSign("No hand detected...");
+      }
     }, 2000); // Detect every 2 seconds
-  }, [trainedSigns]);
+  }, [trainedSigns, currentHandLandmarks]);
 
   const stopDetection = useCallback(() => {
     if (detectionIntervalRef.current) {
@@ -77,19 +52,16 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   }, []);
 
   useEffect(() => {
-    startCamera();
-    return () => {
-      stopCamera();
-      stopDetection();
-    };
-  }, [startCamera, stopCamera, stopDetection]);
-
-  useEffect(() => {
-    if (isCameraActive && trainedSigns.length > 0) {
+    // Start detection automatically if camera is active and signs are trained
+    if (isCameraActive && trainedSigns.length > 0 && !isDetecting) {
       startDetection();
-    } else if (trainedSigns.length === 0) {
-      setRecognizedSign("No signs trained yet!");
+    } else if (!isCameraActive || trainedSigns.length === 0) {
       stopDetection();
+      if (trainedSigns.length === 0) {
+        setRecognizedSign("No signs trained yet!");
+      } else if (!isCameraActive) {
+        setRecognizedSign("Camera Paused");
+      }
     }
     return () => stopDetection(); // Cleanup on unmount or dependency change
   }, [isCameraActive, trainedSigns, startDetection, stopDetection]);
@@ -114,21 +86,22 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
             <CardTitle className="text-2xl">Real-time Detection</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
-              <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
-              {!isCameraActive && (
-                <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
-                  Camera not active.
-                </div>
-              )}
-            </div>
+            <HandLandmarks isActive={isCameraActive} onResults={setCurrentHandLandmarks} />
             <div className="text-3xl font-semibold text-blue-600 mt-4">
               {recognizedSign}
             </div>
-            <Button onClick={handleToggleDetection} disabled={!isCameraActive || trainedSigns.length === 0}>
-              {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
-              {isDetecting ? "Pause Detection" : "Resume Detection"}
-            </Button>
+            <div className="flex space-x-2">
+              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
+                Start Camera
+              </Button>
+              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
+                Stop Camera
+              </Button>
+              <Button onClick={handleToggleDetection} disabled={!isCameraActive || trainedSigns.length === 0}>
+                {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                {isDetecting ? "Pause Detection" : "Resume Detection"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
