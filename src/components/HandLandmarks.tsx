@@ -3,7 +3,7 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { Hands, Results } from "@mediapipe/hands";
 import { Camera } from "@mediapipe/camera_utils";
-import { drawConnectors, drawLandmarks } from "@mediapipe/drawing_utils";
+import { drawConnectors } from "@mediapipe/drawing_utils";
 
 interface HandLandmarksProps {
   isActive: boolean;
@@ -25,7 +25,12 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
 
     canvasCtx.save();
     canvasCtx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-    canvasCtx.drawImage(results.image, 0, 0, canvasRef.current.width, canvasRef.current.height);
+    
+    if (results.image) {
+      canvasCtx.drawImage(results.image, 0, 0, canvasRef.current.width, canvasRef.current.height);
+    } else {
+      console.warn("results.image is not available for drawing.");
+    }
 
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
       console.log("Hands detected, drawing connectors!");
@@ -34,8 +39,6 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
           color: "#00FF00",
           lineWidth: 5,
         });
-        // Optionally, for debugging, you could temporarily re-add drawLandmarks here
-        // drawLandmarks(canvasCtx, landmarks, { color: "#FF0000", lineWidth: 2 });
       }
     } else {
       console.log("No hands detected or landmarks are empty.");
@@ -62,31 +65,50 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         minTrackingConfidence: 0.5,
       });
       handsRef.current.onResults(onHandsResults);
+      console.log("MediaPipe Hands model initialized.");
     }
 
     if (isActive && videoRef.current && !isCameraInitialized) {
+      console.log("Attempting to start camera...");
       cameraRef.current = new Camera(videoRef.current, {
         onFrame: async () => {
-          if (handsRef.current) {
-            await handsRef.current.send({ image: videoRef.current! });
+          if (handsRef.current && videoRef.current) {
+            // console.log("Sending frame to MediaPipe Hands."); // Uncomment for very verbose logging
+            await handsRef.current.send({ image: videoRef.current });
           }
         },
         width: 1280,
         height: 720,
       });
-      cameraRef.current.start();
-      setIsCameraInitialized(true);
+      cameraRef.current.start()
+        .then(() => {
+          console.log("Camera started successfully.");
+          setIsCameraInitialized(true);
+          if (canvasRef.current && videoRef.current) {
+            canvasRef.current.width = videoRef.current.videoWidth;
+            canvasRef.current.height = videoRef.current.videoHeight;
+            console.log(`Canvas dimensions set to: ${canvasRef.current.width}x${canvasRef.current.height}`);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to start camera:", error);
+          setIsCameraInitialized(false);
+        });
     } else if (!isActive && cameraRef.current) {
+      console.log("Stopping camera...");
       cameraRef.current.stop();
       setIsCameraInitialized(false);
+      cameraRef.current = null;
     }
 
     return () => {
       if (cameraRef.current) {
+        console.log("Cleaning up camera...");
         cameraRef.current.stop();
         cameraRef.current = null;
       }
       if (handsRef.current) {
+        console.log("Cleaning up MediaPipe Hands model...");
         handsRef.current.close();
         handsRef.current = null;
       }
@@ -96,7 +118,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   return (
     <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
       <video ref={videoRef} className="absolute w-full h-full object-cover transform scaleX(-1)" autoPlay playsInline muted />
-      <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" width="1280" height="720" />
+      <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" />
       {!isActive && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
           Camera not active.
