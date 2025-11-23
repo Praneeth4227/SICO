@@ -29,14 +29,12 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
 
     if (results.multiHandLandmarks) {
       for (const landmarks of results.multiHandLandmarks) {
+        // Only drawing the green connectors as requested
         drawConnectors(canvasCtx, landmarks, Hands.HAND_CONNECTIONS, {
           color: "#00FF00",
           lineWidth: 5,
         });
-        drawLandmarks(canvasCtx, landmarks, {
-          color: "#FF0000",
-          lineWidth: 2,
-        });
+        // Removed drawLandmarks to only show connectors
       }
     }
     canvasCtx.restore();
