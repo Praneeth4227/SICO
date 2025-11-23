@@ -21,7 +21,14 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isDetecting, setIsDetecting] = useState(false); // Initially not detecting
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
+  
+  // Use a ref to hold the latest hand landmarks without triggering useEffect re-runs
+  const latestHandLandmarksRef = useRef<Results | null>(null);
+
+  // Update the ref whenever currentHandLandmarks changes
+  const handleHandLandmarksResults = useCallback((results: Results) => {
+    latestHandLandmarksRef.current = results;
+  }, []);
 
   // Effect to manage the detection interval
   useEffect(() => {
@@ -34,13 +41,15 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     if (isDetecting && isCameraActive && trainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
       detectionIntervalRef.current = setInterval(() => {
-        if (currentHandLandmarks && currentHandLandmarks.multiHandLandmarks && currentHandLandmarks.multiHandLandmarks.length > 0) {
+        // Access the latest landmarks from the ref
+        const currentLandmarks = latestHandLandmarksRef.current;
+        if (currentLandmarks && currentLandmarks.multiHandLandmarks && currentLandmarks.multiHandLandmarks.length > 0) {
           const randomIndex = Math.floor(Math.random() * trainedSigns.length);
           setRecognizedSign(trainedSigns[randomIndex].name);
         } else {
           setRecognizedSign("No hand detected...");
         }
-      }, 2000);
+      }, 2000); // Detect every 2 seconds
     } else {
       // Set appropriate message when detection is not active
       if (!isCameraActive) {
@@ -58,15 +67,13 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, trainedSigns, currentHandLandmarks]); // Dependencies for this effect
+  }, [isDetecting, isCameraActive, trainedSigns]); // Dependencies for this effect are now stable
 
   // Handle camera active state change
   useEffect(() => {
     if (!isCameraActive) {
       setIsDetecting(false); // If camera is stopped, stop detection
     }
-    // If camera becomes active, and there are trained signs,
-    // we don't automatically start detection, user has to press play.
   }, [isCameraActive]);
 
 
@@ -93,7 +100,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
             <CardTitle className="text-2xl">Real-time Detection</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <HandLandmarks isActive={isCameraActive} onResults={setCurrentHandLandmarks} />
+            {/* Pass the callback to update the ref */}
+            <HandLandmarks isActive={isCameraActive} onResults={handleHandLandmarksResults} />
             <div className="text-3xl font-semibold text-blue-600 mt-4">
               {recognizedSign}
             </div>
