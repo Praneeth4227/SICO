@@ -54,20 +54,21 @@ export const recognizeSign = (
   for (const trainedSign of trainedSigns) {
     if (trainedSign.landmarkSamples.length === 0) continue;
 
-    // Calculate average distance to all samples of this trained sign
-    let totalDistance = 0;
-    for (const sampleLandmarks of trainedSign.landmarkSamples) {
-      const normalizedSampleLandmarks = normalizeLandmarks(sampleLandmarks);
-      totalDistance += calculateLandmarkDistance(
-        normalizedCurrentLandmarks,
-        normalizedSampleLandmarks
-      );
-    }
-    const averageDistance = totalDistance / trainedSign.landmarkSamples.length;
+    // For each trained sign, iterate through all its recorded video samples
+    for (const recordedSequence of trainedSign.landmarkSamples) {
+      // For each recorded sequence, compare the current live frame against every frame in the sequence
+      for (const sampleFrame of recordedSequence) {
+        const normalizedSampleFrame = normalizeLandmarks(sampleFrame);
+        const distance = calculateLandmarkDistance(
+          normalizedCurrentLandmarks,
+          normalizedSampleFrame
+        );
 
-    if (averageDistance < minDistance) {
-      minDistance = averageDistance;
-      bestMatch = trainedSign.name;
+        if (distance < minDistance) {
+          minDistance = distance;
+          bestMatch = trainedSign.name;
+        }
+      }
     }
   }
 
