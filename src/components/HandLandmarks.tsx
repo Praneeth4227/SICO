@@ -3,21 +3,20 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { Hands, Results } from "@mediapipe/hands";
 import { drawConnectors } from "@mediapipe/drawing_utils";
-import { toast } from "sonner"; // Import toast for notifications
+import { toast } from "sonner";
 
 interface HandLandmarksProps {
-  mediaSource: 'camera' | 'video' | null; // New prop to specify media source
-  videoUrl?: string | null; // New prop for video URL
+  mediaSource: 'camera' | null; // Simplified prop to only 'camera' or null
   onResults?: (results: Results) => void;
 }
 
-const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, videoUrl, onResults }) => {
+const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, onResults }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handsRef = useRef<Hands | null>(null);
   const animationFrameId = useRef<number | null>(null);
-  const streamRef = useRef<MediaStream | null>(null); // To keep track of the media stream for camera
-  const [mediaError, setMediaError] = useState<string | null>(null); // Generalized error state
+  const streamRef = useRef<MediaStream | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
   const onHandsResults = useCallback((results: Results) => {
     if (!canvasRef.current || !videoRef.current) return;
@@ -78,14 +77,14 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, videoUrl, on
     if (videoRef.current && handsRef.current && videoRef.current.readyState === 4) {
       await handsRef.current.send({ image: videoRef.current });
     }
-    if (mediaSource !== null) { // Continue sending frames if any media source is active
+    if (mediaSource === 'camera') { // Only continue sending frames if camera is active
       animationFrameId.current = requestAnimationFrame(sendFramesToHands);
     }
   }, [mediaSource]);
 
-  // Manage media stream (camera or video)
+  // Manage camera stream
   useEffect(() => {
-    const startMedia = async () => {
+    const startCamera = async () => {
       if (!videoRef.current) return;
 
       setMediaError(null); // Clear previous errors
@@ -97,41 +96,29 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, videoUrl, on
         }
         videoRef.current?.play()
           .then(() => {
-            if (mediaSource !== null) {
-              animationFrameId.current = requestAnimationFrame(sendFramesToHands);
-            }
+            animationFrameId.current = requestAnimationFrame(sendFramesToHands);
           })
           .catch((playError) => {
             console.error("Failed to play video element:", playError);
-            toast.error(`Failed to play media: ${playError.message}.`);
-            setMediaError(`Failed to play media: ${playError.message}.`);
+            toast.error(`Failed to play camera feed: ${playError.message}.`);
+            setMediaError(`Failed to play camera feed: ${playError.message}.`);
           });
       };
 
-      if (mediaSource === 'camera') {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          streamRef.current = stream;
-          videoRef.current.srcObject = stream;
-          videoRef.current.onloadedmetadata = setupVideoElement;
-        } catch (error) {
-          console.error("Failed to start camera:", error);
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          toast.error(`Failed to start camera: ${errorMessage}. Please check permissions.`);
-          setMediaError(`Failed to start camera: ${errorMessage}. Please check permissions.`);
-        }
-      } else if (mediaSource === 'video' && videoUrl) {
-        videoRef.current.srcObject = null; // Clear any previous camera stream
-        videoRef.current.src = videoUrl;
-        videoRef.current.load();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        streamRef.current = stream;
+        videoRef.current.srcObject = stream;
         videoRef.current.onloadedmetadata = setupVideoElement;
-      } else {
-        // No active media source, ensure everything is stopped
-        stopMedia();
+      } catch (error) {
+        console.error("Failed to start camera:", error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        toast.error(`Failed to start camera: ${errorMessage}. Please check permissions.`);
+        setMediaError(`Failed to start camera: ${errorMessage}. Please check permissions.`);
       }
     };
 
-    const stopMedia = () => {
+    const stopCamera = () => {
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
         animationFrameId.current = null;
@@ -142,22 +129,21 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, videoUrl, on
       }
       if (videoRef.current) {
         videoRef.current.srcObject = null;
-        videoRef.current.src = ""; // Clear video source
         videoRef.current.pause();
       }
-      setMediaError(null); // Clear error when media is stopped
+      setMediaError(null); // Clear error when camera is stopped
     };
 
-    if (mediaSource !== null) {
-      startMedia();
+    if (mediaSource === 'camera') {
+      startCamera();
     } else {
-      stopMedia();
+      stopCamera();
     }
 
     return () => {
-      stopMedia(); // Cleanup on unmount
+      stopCamera(); // Cleanup on unmount
     };
-  }, [mediaSource, videoUrl, sendFramesToHands]);
+  }, [mediaSource, sendFramesToHands]);
 
   return (
     <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
@@ -165,7 +151,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ mediaSource, videoUrl, on
       <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" />
       {mediaSource === null && !mediaError && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
-          No media source active.
+          Webcam inactive.
         </div>
       )}
       {mediaError && (
