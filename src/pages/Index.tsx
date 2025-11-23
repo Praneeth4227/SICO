@@ -20,11 +20,39 @@ const Index = () => {
     return [];
   });
 
+  const [startSentenceSign, setStartSentenceSign] = useState<Sign | null>(() => {
+    if (typeof window !== "undefined") {
+      const savedSign = localStorage.getItem("startSentenceSign");
+      return savedSign ? JSON.parse(savedSign) : null;
+    }
+    return null;
+  });
+
+  const [stopSentenceSign, setStopSentenceSign] = useState<Sign | null>(() => {
+    if (typeof window !== "undefined") {
+      const savedSign = localStorage.getItem("stopSentenceSign");
+      return savedSign ? JSON.parse(savedSign) : null;
+    }
+    return null;
+  });
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       localStorage.setItem("trainedSigns", JSON.stringify(trainedSigns));
     }
   }, [trainedSigns]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("startSentenceSign", JSON.stringify(startSentenceSign));
+    }
+  }, [startSentenceSign]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("stopSentenceSign", JSON.stringify(stopSentenceSign));
+    }
+  }, [stopSentenceSign]);
 
   const handleGetStarted = () => {
     setCurrentScreen("training");
@@ -62,12 +90,18 @@ const Index = () => {
           <TrainingScreen
             trainedSigns={trainedSigns}
             setTrainedSigns={setTrainedSigns}
+            startSentenceSign={startSentenceSign}
+            setStartSentenceSign={setStartSentenceSign}
+            stopSentenceSign={stopSentenceSign}
+            setStopSentenceSign={setStopSentenceSign}
             onNext={handleNextToTest}
           />
         )}
         {currentScreen === "testing" && (
           <TranslationScreen
             trainedSigns={trainedSigns}
+            startSentenceSign={startSentenceSign}
+            stopSentenceSign={stopSentenceSign}
             onTrainMore={handleTrainMore}
           />
         )}

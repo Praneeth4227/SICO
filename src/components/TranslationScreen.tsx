@@ -4,28 +4,41 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw, Plus, Eraser } from "lucide-react"; // Added Plus and Eraser icons
+import { Play, Pause, RotateCcw, Eraser } from "lucide-react";
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
-import { toast } from "sonner"; // Import toast for notifications
+import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Import Tabs components
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
+  startSentenceSign: Sign | null;
+  stopSentenceSign: Sign | null;
   onTrainMore: () => void;
 }
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
+  startSentenceSign,
+  stopSentenceSign,
   onTrainMore,
 }) => {
   const [isCameraActive, setIsCameraActive] = useState(true);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
-  const [currentSentence, setCurrentSentence] = useState<string[]>([]); // New state for the sentence
+  const [currentSentence, setCurrentSentence] = useState<string[]>([]);
+  const [detectionMode, setDetectionMode] = useState<'word' | 'sentence'>('word'); // New state for detection mode
+  const [isSentenceBuilding, setIsSentenceBuilding] = useState(false); // New state for sentence building phase
+
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  
   const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
+
+  const allTrainedSigns = [
+    ...trainedSigns,
+    ...(startSentenceSign ? [startSentenceSign] : []),
+    ...(stopSentenceSign ? [stopSentenceSign] : []),
+  ];
 
   const handleHandLandmarksResults = useCallback((results: Results) => {
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
@@ -41,21 +54,45 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       detectionIntervalRef.current = null;
     }
 
-    if (isDetecting && isCameraActive && trainedSigns.length > 0) {
+    if (isDetecting && isCameraActive && allTrainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
         if (currentLandmarks) {
-          const recognized = recognizeSign(currentLandmarks, trainedSigns, 0.2);
+          const recognized = recognizeSign(currentLandmarks, allTrainedSigns, 0.8); // Use all trained signs
           setRecognizedSign(recognized || "No match found");
+
+          if (detectionMode === 'sentence') {
+            if (recognized === startSentenceSign?.name && !isSentenceBuilding) {
+              setIsSentenceBuilding(true);
+              setCurrentSentence([]); // Clear sentence when starting
+              toast.info("Sentence building started!");
+            } else if (recognized === stopSentenceSign?.name && isSentenceBuilding) {
+              setIsSentenceBuilding(false);
+              toast.info("Sentence building stopped!");
+            } else if (isSentenceBuilding && recognized && recognized !== startSentenceSign?.name && recognized !== stopSentenceSign?.name) {
+              // Only add regular signs to sentence
+              const recognizedSignObject = allTrainedSigns.find(s => s.name === recognized);
+              if (recognizedSignObject && recognizedSignObject.type === 'regular') {
+                setCurrentSentence((prev) => {
+                  // Prevent adding the same word repeatedly if detected continuously
+                  if (prev.length === 0 || prev[prev.length - 1] !== recognized) {
+                    toast.success(`Added "${recognized}" to sentence!`);
+                    return [...prev, recognized];
+                  }
+                  return prev;
+                });
+              }
+            }
+          }
         } else {
           setRecognizedSign("No hand detected...");
         }
-      }, 500);
+      }, 1000); // Increased interval to 1 second for sentence building to avoid rapid additions
     } else {
       if (!isCameraActive) {
         setRecognizedSign("Camera Paused");
-      } else if (trainedSigns.length === 0) {
+      } else if (allTrainedSigns.length === 0) {
         setRecognizedSign("No signs trained yet!");
       } else if (!isDetecting) {
         setRecognizedSign("Detection Paused");
@@ -67,16 +104,17 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, trainedSigns]);
+  }, [isDetecting, isCameraActive, allTrainedSigns, detectionMode, isSentenceBuilding, startSentenceSign, stopSentenceSign]);
 
   useEffect(() => {
     if (!isCameraActive) {
       setIsDetecting(false);
+      setIsSentenceBuilding(false); // Stop sentence building if camera pauses
     }
   }, [isCameraActive]);
 
   const handleToggleDetection = () => {
-    if (trainedSigns.length === 0) {
+    if (allTrainedSigns.length === 0) {
       toast.error("Please train some signs first!");
       setRecognizedSign("No signs trained yet!");
       return;
@@ -87,14 +125,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       return;
     }
     setIsDetecting((prev) => !prev);
-  };
-
-  const handleAddToSentence = () => {
-    if (recognizedSign && recognizedSign !== "Ready to detect" && recognizedSign !== "Detecting..." && recognizedSign !== "No match found" && recognizedSign !== "No hand detected..." && recognizedSign !== "Camera Paused" && recognizedSign !== "Detection Paused") {
-      setCurrentSentence((prev) => [...prev, recognizedSign]);
-      toast.success(`Added "${recognizedSign}" to sentence!`);
-    } else {
-      toast.info("No valid sign to add to sentence.");
+    if (isDetecting) { // If detection is being paused
+      setIsSentenceBuilding(false); // Stop sentence building
     }
   };
 
@@ -102,6 +134,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     setCurrentSentence([]);
     toast.info("Sentence cleared.");
   };
+
+  const canStartSentenceDetection = trainedSigns.length > 0 && startSentenceSign && stopSentenceSign;
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
@@ -125,23 +159,9 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
               <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
                 Stop Camera
               </Button>
-              <Button onClick={handleToggleDetection} disabled={!isCameraActive || trainedSigns.length === 0}>
+              <Button onClick={handleToggleDetection} disabled={!isCameraActive || allTrainedSigns.length === 0}>
                 {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
                 {isDetecting ? "Pause Detection" : "Start Detection"}
-              </Button>
-              <Button
-                onClick={handleAddToSentence}
-                disabled={!isDetecting || recognizedSign === "No match found" || recognizedSign === "No hand detected..." || recognizedSign === "Detecting..."}
-                className="bg-green-500 hover:bg-green-600 text-white"
-              >
-                <Plus className="mr-2 h-4 w-4" /> Add to Sentence
-              </Button>
-              <Button
-                onClick={handleClearSentence}
-                disabled={currentSentence.length === 0}
-                variant="outline"
-              >
-                <Eraser className="mr-2 h-4 w-4" /> Clear Sentence
               </Button>
             </div>
           </CardContent>
@@ -149,29 +169,60 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
 
         {/* Sentence Builder and Trained Signs List */}
         <div className="flex flex-col gap-8">
-          <Card className="shadow-lg">
-            <CardHeader>
-              <CardTitle className="text-2xl">Current Sentence</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
-                {currentSentence.length > 0 ? currentSentence.join(" ") : "Start adding signs to build your sentence!"}
-              </p>
-            </CardContent>
-          </Card>
+          <Tabs value={detectionMode} onValueChange={(value) => setDetectionMode(value as 'word' | 'sentence')} className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="word">Word Detection</TabsTrigger>
+              <TabsTrigger value="sentence" disabled={!canStartSentenceDetection}>Sentence Detection</TabsTrigger>
+            </TabsList>
+            <TabsContent value="word">
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-2xl">Current Word</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
+                    {recognizedSign}
+                  </p>
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="sentence">
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-2xl">Current Sentence</CardTitle>
+                  <p className="text-sm text-gray-500">
+                    Status: {isSentenceBuilding ? "Building..." : "Paused. Use 'Start Sentence' gesture to begin."}
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
+                    {currentSentence.length > 0 ? currentSentence.join(" ") : "Start building your sentence!"}
+                  </p>
+                  <Button
+                    onClick={handleClearSentence}
+                    disabled={currentSentence.length === 0}
+                    variant="outline"
+                    className="mt-4 w-full"
+                  >
+                    <Eraser className="mr-2 h-4 w-4" /> Clear Sentence
+                  </Button>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
 
           <Card className="shadow-lg flex-grow">
             <CardHeader>
               <CardTitle className="text-2xl">All Trained Signs</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {trainedSigns.length === 0 ? (
+              {allTrainedSigns.length === 0 ? (
                 <p className="text-gray-600 text-center">No signs have been trained yet.</p>
               ) : (
                 <ul className="space-y-2">
-                  {trainedSigns.map((sign) => (
+                  {allTrainedSigns.map((sign) => (
                     <li key={sign.id} className="flex justify-between items-center p-2 bg-gray-100 rounded-md">
-                      <span className="font-medium">{sign.name}</span>
+                      <span className="font-medium">{sign.name} ({sign.type === 'regular' ? 'Regular' : sign.type === 'start_sentence' ? 'Start' : 'Stop'})</span>
                       <span className="text-sm text-gray-600">{sign.samples} samples</span>
                     </li>
                   ))}

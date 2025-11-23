@@ -4,37 +4,52 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
 import { Sign } from "@/types";
 import { v4 as uuidv4 } from "uuid";
 import { Trash2, Camera } from "lucide-react";
-import HandLandmarks from "./HandLandmarks"; // Import the new component
-import { Results, NormalizedLandmark } from "@mediapipe/hands"; // Import Results and NormalizedLandmark type
-import { toast } from "sonner"; // Import toast for notifications
+import HandLandmarks from "./HandLandmarks";
+import { Results, NormalizedLandmark } from "@mediapipe/hands";
+import { toast } from "sonner";
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
   setTrainedSigns: React.Dispatch<React.SetStateAction<Sign[]>>;
+  startSentenceSign: Sign | null;
+  setStartSentenceSign: React.Dispatch<React.SetStateAction<Sign | null>>;
+  stopSentenceSign: Sign | null;
+  setStopSentenceSign: React.Dispatch<React.SetStateAction<Sign | null>>;
   onNext: () => void;
 }
 
-const MAX_SAMPLES = 30;
+const MAX_SAMPLES_PER_SIGN = 30; // Max number of static pose samples per sign
 
 const TrainingScreen: React.FC<TrainingScreenProps> = ({
   trainedSigns,
   setTrainedSigns,
+  startSentenceSign,
+  setStartSentenceSign,
+  stopSentenceSign,
+  setStopSentenceSign,
   onNext,
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
-  const [isCameraActive, setIsCameraActive] = useState(true); // Camera starts active by default
-  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
+  const [isCameraActive, setIsCameraActive] = useState(true);
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
+
+  const handleHandLandmarksResults = useCallback((results: Results) => {
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
+    } else {
+      latestHandLandmarksRef.current = null;
+    }
+  }, []);
 
   const handleAddSign = () => {
     if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
       setTrainedSigns((prev) => [
         ...prev,
-        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [] }, // Initialize landmarkSamples
+        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [], type: 'regular' },
       ]);
       setNewSignName("");
       toast.success(`Sign "${newSignName.trim()}" added!`);
@@ -45,35 +60,67 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     }
   };
 
-  const handleCaptureSample = (signId: string) => {
-    if (!currentHandLandmarks || !currentHandLandmarks.multiHandLandmarks || currentHandLandmarks.multiHandLandmarks.length === 0) {
-      console.warn("No hand landmarks detected to capture.");
-      toast.error("No hand detected. Please ensure your hand is visible in the camera.");
+  const handleCaptureSample = (signId: string, signType: Sign['type'] = 'regular') => {
+    if (!isCameraActive) {
+      toast.error("Camera is not active. Please start the camera first.");
+      return;
+    }
+    if (!latestHandLandmarksRef.current) {
+      toast.error("No hand detected. Please ensure your hand is visible to capture a sample.");
       return;
     }
 
-    const capturedLandmarks = currentHandLandmarks.multiHandLandmarks[0]; // Take the first detected hand
-
-    setTrainedSigns((prev) =>
-      prev.map((sign) =>
-        sign.id === signId && sign.samples < MAX_SAMPLES
-          ? {
-              ...sign,
-              samples: sign.samples + 1,
-              landmarkSamples: [...sign.landmarkSamples, capturedLandmarks], // Store the landmarks
-            }
-          : sign
-      )
-    );
-    toast.success(`Sample captured for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
-    console.log(`Captured sample for ${signId}:`, capturedLandmarks);
+    if (signType === 'regular') {
+      setTrainedSigns((prev) =>
+        prev.map((sign) =>
+          sign.id === signId && sign.samples < MAX_SAMPLES_PER_SIGN
+            ? {
+                ...sign,
+                samples: sign.samples + 1,
+                landmarkSamples: [...sign.landmarkSamples, latestHandLandmarksRef.current!],
+              }
+            : sign
+        )
+      );
+      toast.success(`Captured a sample for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
+    } else if (signType === 'start_sentence') {
+      setStartSentenceSign((prev) => {
+        const currentSamples = prev ? prev.samples : 0;
+        if (currentSamples < MAX_SAMPLES_PER_SIGN) {
+          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, latestHandLandmarksRef.current!] } :
+            { id: uuidv4(), name: "Start Sentence", samples: 1, landmarkSamples: [latestHandLandmarksRef.current!], type: 'start_sentence' };
+          toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
+          return newSign;
+        }
+        return prev;
+      });
+    } else if (signType === 'stop_sentence') {
+      setStopSentenceSign((prev) => {
+        const currentSamples = prev ? prev.samples : 0;
+        if (currentSamples < MAX_SAMPLES_PER_SIGN) {
+          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, latestHandLandmarksRef.current!] } :
+            { id: uuidv4(), name: "Stop Sentence", samples: 1, landmarkSamples: [latestHandLandmarksRef.current!], type: 'stop_sentence' };
+          toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
+          return newSign;
+        }
+        return prev;
+      });
+    }
   };
 
-  const handleClearSamples = (signId: string) => {
-    setTrainedSigns((prev) =>
-      prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0, landmarkSamples: [] } : sign)) // Clear landmarkSamples too
-    );
-    toast.info("Samples cleared.");
+  const handleClearSamples = (signId: string, signType: Sign['type'] = 'regular') => {
+    if (signType === 'regular') {
+      setTrainedSigns((prev) =>
+        prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0, landmarkSamples: [] } : sign))
+      );
+      toast.info("Samples cleared for regular sign.");
+    } else if (signType === 'start_sentence') {
+      setStartSentenceSign(null);
+      toast.info("Samples cleared for Start Sentence gesture.");
+    } else if (signType === 'stop_sentence') {
+      setStopSentenceSign(null);
+      toast.info("Samples cleared for Stop Sentence gesture.");
+    }
   };
 
   const handleDeleteSign = (signId: string) => {
@@ -81,7 +128,11 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     toast.warning("Sign deleted.");
   };
 
-  const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES);
+  const allRegularSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES_PER_SIGN);
+  const startSentenceSignTrained = startSentenceSign && startSentenceSign.samples >= MAX_SAMPLES_PER_SIGN;
+  const stopSentenceSignTrained = stopSentenceSign && stopSentenceSign.samples >= MAX_SAMPLES_PER_SIGN;
+
+  const canProceed = trainedSigns.length > 0 && allRegularSignsTrained && startSentenceSignTrained && stopSentenceSignTrained;
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
@@ -94,7 +145,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
             <CardTitle className="text-2xl">Webcam Feed</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <HandLandmarks isActive={isCameraActive} onResults={setCurrentHandLandmarks} />
+            <HandLandmarks isActive={isCameraActive} onResults={handleHandLandmarksResults} />
             <div className="flex space-x-2">
               <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
                 Start Camera
@@ -129,36 +180,37 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         </Card>
       </div>
 
-      {/* Manage Gestures */}
+      {/* Manage Regular Gestures */}
       <Card className="w-full max-w-4xl mt-8 shadow-lg">
         <CardHeader>
-          <CardTitle className="text-2xl">Manage Gestures</CardTitle>
+          <CardTitle className="text-2xl">Manage Regular Gestures</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {trainedSigns.length === 0 ? (
-            <p className="text-gray-600 text-center">No signs added yet. Add a sign to start training!</p>
+            <p className="text-gray-600 text-center">No regular signs added yet. Add a sign to start training!</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {trainedSigns.map((sign) => (
                 <Card key={sign.id} className="p-4 flex flex-col space-y-2">
                   <div className="flex justify-between items-center">
                     <h3 className="font-semibold text-lg">{sign.name}</h3>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCaptureSample(sign.id)}
-                      disabled={sign.samples >= MAX_SAMPLES || !isCameraActive || !currentHandLandmarks?.multiHandLandmarks?.length}
-                      className="flex items-center"
-                    >
-                      <Camera className="mr-2 h-4 w-4" /> Capture ({sign.samples}/{MAX_SAMPLES})
-                    </Button>
+                    <div className="flex items-center space-x-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCaptureSample(sign.id, 'regular')}
+                        disabled={sign.samples >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                        className="flex items-center"
+                      >
+                        <Camera className="mr-2 h-4 w-4" /> Capture Sample ({sign.samples}/{MAX_SAMPLES_PER_SIGN})
+                      </Button>
+                    </div>
                   </div>
-                  <Progress value={(sign.samples / MAX_SAMPLES) * 100} className="w-full" />
                   <div className="flex justify-end space-x-2 mt-2">
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => handleClearSamples(sign.id)}
+                      onClick={() => handleClearSamples(sign.id, 'regular')}
                     >
                       Clear Samples
                     </Button>
@@ -177,7 +229,68 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         </CardContent>
       </Card>
 
-      <Button onClick={onNext} disabled={!allSignsTrained || trainedSigns.length === 0} className="mt-8 px-8 py-3 text-lg">
+      {/* Train Sentence Start/Stop Gestures */}
+      <Card className="w-full max-w-4xl mt-8 shadow-lg">
+        <CardHeader>
+          <CardTitle className="text-2xl">Train Sentence Gestures</CardTitle>
+          <p className="text-sm text-gray-500">These gestures will control when to start and stop adding words to a sentence.</p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Start Sentence Gesture */}
+          <Card className="p-4 flex flex-col space-y-2">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-lg">Start Sentence Gesture</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleCaptureSample(startSentenceSign?.id || '', 'start_sentence')}
+                disabled={(startSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                className="flex items-center"
+              >
+                <Camera className="mr-2 h-4 w-4" /> Capture Sample ({startSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
+              </Button>
+            </div>
+            <div className="flex justify-end space-x-2 mt-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleClearSamples(startSentenceSign?.id || '', 'start_sentence')}
+                disabled={!startSentenceSign}
+              >
+                Clear Samples
+              </Button>
+            </div>
+          </Card>
+
+          {/* Stop Sentence Gesture */}
+          <Card className="p-4 flex flex-col space-y-2">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-lg">Stop Sentence Gesture</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleCaptureSample(stopSentenceSign?.id || '', 'stop_sentence')}
+                disabled={(stopSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                className="flex items-center"
+              >
+                <Camera className="mr-2 h-4 w-4" /> Capture Sample ({stopSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
+              </Button>
+            </div>
+            <div className="flex justify-end space-x-2 mt-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleClearSamples(stopSentenceSign?.id || '', 'stop_sentence')}
+                disabled={!stopSentenceSign}
+              >
+                Clear Samples
+              </Button>
+            </div>
+          </Card>
+        </CardContent>
+      </Card>
+
+      <Button onClick={onNext} disabled={!canProceed} className="mt-8 px-8 py-3 text-lg">
         Next: Test Signs
       </Button>
     </div>
