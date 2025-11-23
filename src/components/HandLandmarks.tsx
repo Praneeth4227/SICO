@@ -74,18 +74,13 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
       console.log("Attempting to start camera...");
       setCameraError(null); // Clear previous errors
       
-      // Ensure videoRef.current is available before creating Camera instance
-      if (!videoRef.current) {
-        console.error("Video element not available to start camera.");
-        toast.error("Failed to start camera: Video element not ready.");
-        setCameraError("Video element not ready.");
-        return;
-      }
+      const videoElement = videoRef.current; // Store for clarity
+      console.log("Video element is available:", videoElement); // Confirm video element is present
 
-      cameraRef.current = new Camera(videoRef.current, {
+      cameraRef.current = new Camera(videoElement, {
         onFrame: async () => {
-          if (handsRef.current && videoRef.current) {
-            await handsRef.current.send({ image: videoRef.current });
+          if (handsRef.current && videoElement) {
+            await handsRef.current.send({ image: videoElement });
           }
         },
         width: 1280,
@@ -95,9 +90,9 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         .then(() => {
           console.log("Camera started successfully.");
           setIsCameraInitialized(true);
-          if (canvasRef.current && videoRef.current) {
-            canvasRef.current.width = videoRef.current.videoWidth;
-            canvasRef.current.height = videoRef.current.videoHeight;
+          if (canvasRef.current && videoElement) {
+            canvasRef.current.width = videoElement.videoWidth;
+            canvasRef.current.height = videoElement.videoHeight;
             console.log(`Canvas dimensions set to: ${canvasRef.current.width}x${canvasRef.current.height}`);
           }
         })
