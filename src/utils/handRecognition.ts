@@ -40,7 +40,7 @@ const calculateLandmarkDistance = (
 export const recognizeSign = (
   currentHandLandmarks: NormalizedLandmark[],
   trainedSigns: Sign[],
-  threshold: number = 0.2 // A threshold to determine if a match is good enough, needs tuning
+  threshold: number = 0.8 // Increased threshold for more lenient detection
 ): string | null => {
   if (!currentHandLandmarks || currentHandLandmarks.length === 0 || trainedSigns.length === 0) {
     return null;
@@ -54,20 +54,17 @@ export const recognizeSign = (
   for (const trainedSign of trainedSigns) {
     if (trainedSign.landmarkSamples.length === 0) continue;
 
-    // For each trained sign, iterate through all its recorded video samples
-    for (const recordedSequence of trainedSign.landmarkSamples) {
-      // For each recorded sequence, compare the current live frame against every frame in the sequence
-      for (const sampleFrame of recordedSequence) {
-        const normalizedSampleFrame = normalizeLandmarks(sampleFrame);
-        const distance = calculateLandmarkDistance(
-          normalizedCurrentLandmarks,
-          normalizedSampleFrame
-        );
+    // For each trained sign, iterate through all its recorded samples (now single frames)
+    for (const sampleFrame of trainedSign.landmarkSamples) {
+      const normalizedSampleFrame = normalizeLandmarks(sampleFrame);
+      const distance = calculateLandmarkDistance(
+        normalizedCurrentLandmarks,
+        normalizedSampleFrame
+      );
 
-        if (distance < minDistance) {
-          minDistance = distance;
-          bestMatch = trainedSign.name;
-        }
+      if (distance < minDistance) {
+        minDistance = distance;
+        bestMatch = trainedSign.name;
       }
     }
   }
