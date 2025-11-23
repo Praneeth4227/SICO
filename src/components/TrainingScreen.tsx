@@ -4,11 +4,10 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
 import { Sign } from "@/types";
 import { v4 as uuidv4 } from "uuid";
-import { Trash2, Video, Square } from "lucide-react"; // Changed Camera to Video and added Square for stop
+import { Trash2, Camera, Square } from "lucide-react"; // Changed Video to Camera
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { toast } from "sonner";
@@ -19,8 +18,7 @@ interface TrainingScreenProps {
   onNext: () => void;
 }
 
-const MAX_RECORDED_SAMPLES = 5; // Max number of recorded video sequences per sign
-const RECORDING_DURATION_MS = 3000; // Example: 3 seconds per recording
+const MAX_SAMPLES_PER_SIGN = 5; // Max number of static pose samples per sign
 
 const TrainingScreen: React.FC<TrainingScreenProps> = ({
   trainedSigns,
@@ -29,21 +27,16 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
   const [isCameraActive, setIsCameraActive] = useState(true);
-  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
-
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingSignId, setRecordingSignId] = useState<string | null>(null);
-  const currentRecordingFramesRef = useRef<NormalizedLandmark[][]>([]); // Stores frames for the current recording
-  const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [recordingProgress, setRecordingProgress] = useState(0);
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Stores the latest single frame of landmarks
 
   // Callback to receive continuous hand landmark results from HandLandmarks component
   const handleHandLandmarksResults = useCallback((results: Results) => {
-    setCurrentHandLandmarks(results);
-    if (isRecording && results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      currentRecordingFramesRef.current.push(results.multiHandLandmarks[0]);
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
+    } else {
+      latestHandLandmarksRef.current = null;
     }
-  }, [isRecording]);
+  }, []);
 
   const handleAddSign = () => {
     if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
@@ -60,66 +53,28 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     }
   };
 
-  const handleStartRecording = (signId: string) => {
+  const handleCaptureSample = (signId: string) => {
     if (!isCameraActive) {
       toast.error("Camera is not active. Please start the camera first.");
       return;
     }
-    if (isRecording) {
-      toast.info("Already recording a sign. Please stop the current recording first.");
-      return;
-    }
-    if (!currentHandLandmarks || !currentHandLandmarks.multiHandLandmarks || currentHandLandmarks.multiHandLandmarks.length === 0) {
-      toast.error("No hand detected. Please ensure your hand is visible to start recording.");
+    if (!latestHandLandmarksRef.current) {
+      toast.error("No hand detected. Please ensure your hand is visible to capture a sample.");
       return;
     }
 
-    setIsRecording(true);
-    setRecordingSignId(signId);
-    currentRecordingFramesRef.current = []; // Clear previous frames
-    setRecordingProgress(0);
-
-    const startTime = Date.now();
-    const interval = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const progress = (elapsed / RECORDING_DURATION_MS) * 100;
-      setRecordingProgress(Math.min(progress, 100));
-      if (elapsed >= RECORDING_DURATION_MS) {
-        clearInterval(interval);
-        handleStopRecording();
-      }
-    }, 100); // Update progress every 100ms
-
-    recordingTimerRef.current = interval;
-    toast.info(`Recording started for "${trainedSigns.find(s => s.id === signId)?.name}"...`);
-  };
-
-  const handleStopRecording = () => {
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
-    setIsRecording(false);
-    setRecordingProgress(0);
-
-    if (recordingSignId && currentRecordingFramesRef.current.length > 0) {
-      setTrainedSigns((prev) =>
-        prev.map((sign) =>
-          sign.id === recordingSignId && sign.samples < MAX_RECORDED_SAMPLES
-            ? {
-                ...sign,
-                samples: sign.samples + 1,
-                landmarkSamples: [...sign.landmarkSamples, currentRecordingFramesRef.current],
-              }
-            : sign
-        )
-      );
-      toast.success(`Recorded ${currentRecordingFramesRef.current.length} frames for "${trainedSigns.find(s => s.id === recordingSignId)?.name}"!`);
-    } else if (recordingSignId) {
-      toast.warning("No frames captured during recording.");
-    }
-    currentRecordingFramesRef.current = [];
-    setRecordingSignId(null);
+    setTrainedSigns((prev) =>
+      prev.map((sign) =>
+        sign.id === signId && sign.samples < MAX_SAMPLES_PER_SIGN
+          ? {
+              ...sign,
+              samples: sign.samples + 1,
+              landmarkSamples: [...sign.landmarkSamples, latestHandLandmarksRef.current!], // Add the current single frame
+            }
+          : sign
+      )
+    );
+    toast.success(`Captured a sample for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
   };
 
   const handleClearSamples = (signId: string) => {
@@ -134,16 +89,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     toast.warning("Sign deleted.");
   };
 
-  const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_RECORDED_SAMPLES);
-
-  // Ensure camera is stopped if component unmounts or recording is stopped
-  useEffect(() => {
-    return () => {
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-      }
-    };
-  }, []);
+  const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES_PER_SIGN);
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
@@ -158,10 +104,10 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
           <CardContent className="flex flex-col items-center space-y-4">
             <HandLandmarks mediaSource={isCameraActive ? 'camera' : null} onResults={handleHandLandmarksResults} />
             <div className="flex space-x-2">
-              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive || isRecording}>
+              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
                 Start Camera
               </Button>
-              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive || isRecording}>
+              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
                 Stop Camera
               </Button>
             </div>
@@ -182,10 +128,9 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                 value={newSignName}
                 onChange={(e) => setNewSignName(e.target.value)}
                 onKeyPress={(e) => e.key === "Enter" && handleAddSign()}
-                disabled={isRecording}
               />
             </div>
-            <Button onClick={handleAddSign} className="w-full" disabled={isRecording}>
+            <Button onClick={handleAddSign} className="w-full">
               Add Sign
             </Button>
           </CardContent>
@@ -207,37 +152,22 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                   <div className="flex justify-between items-center">
                     <h3 className="font-semibold text-lg">{sign.name}</h3>
                     <div className="flex items-center space-x-2">
-                      {isRecording && recordingSignId === sign.id ? (
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={handleStopRecording}
-                          className="flex items-center"
-                        >
-                          <Square className="mr-2 h-4 w-4" /> Stop Recording
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleStartRecording(sign.id)}
-                          disabled={sign.samples >= MAX_RECORDED_SAMPLES || !isCameraActive || isRecording}
-                          className="flex items-center"
-                        >
-                          <Video className="mr-2 h-4 w-4" /> Record ({sign.samples}/{MAX_RECORDED_SAMPLES})
-                        </Button>
-                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCaptureSample(sign.id)}
+                        disabled={sign.samples >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                        className="flex items-center"
+                      >
+                        <Camera className="mr-2 h-4 w-4" /> Capture Sample ({sign.samples}/{MAX_SAMPLES_PER_SIGN})
+                      </Button>
                     </div>
                   </div>
-                  {isRecording && recordingSignId === sign.id && (
-                    <Progress value={recordingProgress} className="w-full" />
-                  )}
                   <div className="flex justify-end space-x-2 mt-2">
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => handleClearSamples(sign.id)}
-                      disabled={isRecording}
                     >
                       Clear Samples
                     </Button>
@@ -245,7 +175,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                       variant="destructive"
                       size="sm"
                       onClick={() => handleDeleteSign(sign.id)}
-                      disabled={isRecording}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -257,7 +186,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         </CardContent>
       </Card>
 
-      <Button onClick={onNext} disabled={!allSignsTrained || trainedSigns.length === 0 || isRecording} className="mt-8 px-8 py-3 text-lg">
+      <Button onClick={onNext} disabled={!allSignsTrained || trainedSigns.length === 0} className="mt-8 px-8 py-3 text-lg">
         Next: Test Signs
       </Button>
     </div>
