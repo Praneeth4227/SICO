@@ -3,8 +3,9 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge"; // Import Badge component
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw, Plus, Eraser } from "lucide-react"; // Added Plus and Eraser icons
+import { Play, Pause, RotateCcw, Plus, Eraser, X } from "lucide-react"; // Added X icon
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
@@ -22,7 +23,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isCameraActive, setIsCameraActive] = useState(true);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
-  const [currentSentence, setCurrentSentence] = useState<string[]>([]); // New state for the sentence
+  const [currentSentence, setCurrentSentence] = useState<string[]>([]);
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
@@ -103,6 +104,12 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     toast.info("Sentence cleared.");
   };
 
+  const handleRemoveWord = (indexToRemove: number) => {
+    const removedWord = currentSentence[indexToRemove];
+    setCurrentSentence((prev) => prev.filter((_, index) => index !== indexToRemove));
+    toast.info(`Removed "${removedWord}" from sentence.`);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
       <h2 className="text-4xl font-bold text-gray-800 mb-8">Test Your Signs</h2>
@@ -154,9 +161,25 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
               <CardTitle className="text-2xl">Current Sentence</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
-                {currentSentence.length > 0 ? currentSentence.join(" ") : "Start adding signs to build your sentence!"}
-              </p>
+              <div className="min-h-[3rem] border p-3 rounded-md bg-gray-100 flex flex-wrap gap-2">
+                {currentSentence.length > 0 ? (
+                  currentSentence.map((word, index) => (
+                    <Badge key={index} variant="secondary" className="flex items-center gap-1 text-lg py-1 px-3">
+                      {word}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-5 w-5 p-0 text-muted-foreground hover:text-foreground"
+                        onClick={() => handleRemoveWord(index)}
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    </Badge>
+                  ))
+                ) : (
+                  <p className="text-gray-600">Start adding signs to build your sentence!</p>
+                )}
+              </div>
             </CardContent>
           </Card>
 
