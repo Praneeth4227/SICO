@@ -18,7 +18,7 @@ interface TrainingScreenProps {
   onNext: () => void;
 }
 
-const MAX_SAMPLES_PER_SIGN = 5; // Max number of static pose samples per sign
+const MAX_SAMPLES_PER_SIGN = 30; // Max number of static pose samples per sign
 
 const TrainingScreen: React.FC<TrainingScreenProps> = ({
   trainedSigns,
