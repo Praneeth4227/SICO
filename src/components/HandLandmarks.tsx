@@ -2,7 +2,6 @@
 
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { Hands, Results } from "@mediapipe/hands";
-import { Camera } from "@mediapipe/camera_utils";
 import { drawConnectors } from "@mediapipe/drawing_utils";
 import { toast } from "sonner"; // Import toast for notifications
 
@@ -15,9 +14,9 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handsRef = useRef<Hands | null>(null);
-  const cameraRef = useRef<Camera | null>(null);
-  const [isCameraInitialized, setIsCameraInitialized] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null); // New state for camera errors
+  const animationFrameId = useRef<number | null>(null);
+  const streamRef = useRef<MediaStream | null>(null); // To keep track of the media stream
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const onHandsResults = useCallback((results: Results) => {
     if (!canvasRef.current || !videoRef.current) return;
@@ -35,7 +34,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
     }
 
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      // console.log("Hands detected, drawing connectors!"); // Keep this for debugging if needed
+      console.log("Hands detected, drawing connectors!");
       for (const landmarks of results.multiHandLandmarks) {
         drawConnectors(canvasCtx, landmarks, Hands.HAND_CONNECTIONS, {
           color: "#00FF00",
@@ -43,7 +42,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         });
       }
     } else {
-      // console.log("No hands detected or landmarks are empty."); // Keep this for debugging if needed
+      console.log("No hands detected or landmarks are empty.");
     }
     canvasCtx.restore();
 
@@ -52,78 +51,99 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
     }
   }, [onResults]);
 
+  // Initialize MediaPipe Hands model
   useEffect(() => {
-    if (!handsRef.current) {
-      handsRef.current = new Hands({
-        locateFile: (file) => {
-          return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
-        },
-      });
+    handsRef.current = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+      },
+    });
 
-      handsRef.current.setOptions({
-        maxNumHands: 2,
-        modelComplexity: 1,
-        minDetectionConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-      handsRef.current.onResults(onHandsResults);
-      console.log("MediaPipe Hands model initialized.");
+    handsRef.current.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
+    handsRef.current.onResults(onHandsResults);
+    console.log("MediaPipe Hands model initialized.");
+
+    return () => {
+      if (handsRef.current) {
+        handsRef.current.close();
+        handsRef.current = null;
+        console.log("MediaPipe Hands model closed.");
+      }
+    };
+  }, [onHandsResults]);
+
+  // Function to send frames to MediaPipe
+  const sendFramesToHands = useCallback(async () => {
+    if (videoRef.current && handsRef.current && videoRef.current.readyState === 4) {
+      await handsRef.current.send({ image: videoRef.current });
     }
+    if (isActive) {
+      animationFrameId.current = requestAnimationFrame(sendFramesToHands);
+    }
+  }, [isActive]);
 
-    if (isActive && videoRef.current && !isCameraInitialized) {
-      console.log("Attempting to start camera...");
+  // Manage camera stream
+  useEffect(() => {
+    const startCamera = async () => {
+      if (!videoRef.current) return;
+
       setCameraError(null); // Clear previous errors
-      
-      const videoElement = videoRef.current; // Store for clarity
-      console.log("Video element is available:", videoElement); // Confirm video element is present
-
-      cameraRef.current = new Camera(videoElement, {
-        onFrame: async () => {
-          if (handsRef.current && videoElement) {
-            await handsRef.current.send({ image: videoElement });
-          }
-        },
-        width: 1280,
-        height: 720,
-      });
-      cameraRef.current.start()
-        .then(() => {
-          console.log("Camera started successfully.");
-          setIsCameraInitialized(true);
-          if (canvasRef.current && videoElement) {
-            canvasRef.current.width = videoElement.videoWidth;
-            canvasRef.current.height = videoElement.videoHeight;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        streamRef.current = stream; // Store the stream
+        videoRef.current.srcObject = stream;
+        videoRef.current.onloadedmetadata = () => {
+          if (videoRef.current && canvasRef.current) {
+            canvasRef.current.width = videoRef.current.videoWidth;
+            canvasRef.current.height = videoRef.current.videoHeight;
             console.log(`Canvas dimensions set to: ${canvasRef.current.width}x${canvasRef.current.height}`);
           }
-        })
-        .catch((error) => {
-          console.error("Failed to start camera:", error);
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          toast.error(`Failed to start camera: ${errorMessage}. Please check permissions.`);
-          setCameraError(`Failed to start camera: ${errorMessage}. Please check permissions.`);
-          setIsCameraInitialized(false);
-        });
-    } else if (!isActive && cameraRef.current) {
-      console.log("Stopping camera...");
-      cameraRef.current.stop();
-      setIsCameraInitialized(false);
+          videoRef.current?.play();
+          console.log("Camera stream loaded and playing.");
+          // Start sending frames to MediaPipe after video starts playing
+          if (isActive) {
+            animationFrameId.current = requestAnimationFrame(sendFramesToHands);
+          }
+        };
+      } catch (error) {
+        console.error("Failed to start camera:", error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        toast.error(`Failed to start camera: ${errorMessage}. Please check permissions.`);
+        setCameraError(`Failed to start camera: ${errorMessage}. Please check permissions.`);
+      }
+    };
+
+    const stopCamera = () => {
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        console.log("Camera stream stopped.");
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
       setCameraError(null); // Clear error when camera is stopped
-      cameraRef.current = null;
+    };
+
+    if (isActive) {
+      startCamera();
+    } else {
+      stopCamera();
     }
 
     return () => {
-      if (cameraRef.current) {
-        console.log("Cleaning up camera...");
-        cameraRef.current.stop();
-        cameraRef.current = null;
-      }
-      if (handsRef.current) {
-        console.log("Cleaning up MediaPipe Hands model...");
-        handsRef.current.close();
-        handsRef.current = null;
-      }
+      stopCamera(); // Cleanup on unmount
     };
-  }, [isActive, onHandsResults, isCameraInitialized]);
+  }, [isActive, sendFramesToHands]); // sendFramesToHands is a dependency because it's called inside this effect
 
   return (
     <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
