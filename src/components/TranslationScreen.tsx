@@ -3,13 +3,13 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge"; // Import Badge component
+import { Badge } from "@/components/ui/badge";
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw, Plus, Eraser, X } from "lucide-react"; // Added X icon
+import { Play, Pause, RotateCcw, Plus, Eraser, X, Video, Webcam } from "lucide-react"; // Added Video and Webcam icons
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
-import { toast } from "sonner"; // Import toast for notifications
+import { toast } from "sonner";
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -20,7 +20,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
   onTrainMore,
 }) => {
-  const [isCameraActive, setIsCameraActive] = useState(true);
+  const [mediaSource, setMediaSource] = useState<'camera' | 'video' | null>('camera'); // Default to camera
+  const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const [currentSentence, setCurrentSentence] = useState<string[]>([]);
@@ -42,7 +43,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       detectionIntervalRef.current = null;
     }
 
-    if (isDetecting && isCameraActive && trainedSigns.length > 0) {
+    if (isDetecting && mediaSource !== null && trainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
@@ -54,8 +55,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         }
       }, 500);
     } else {
-      if (!isCameraActive) {
-        setRecognizedSign("Camera Paused");
+      if (mediaSource === null) {
+        setRecognizedSign("No media active");
       } else if (trainedSigns.length === 0) {
         setRecognizedSign("No signs trained yet!");
       } else if (!isDetecting) {
@@ -68,13 +69,14 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, trainedSigns]);
+  }, [isDetecting, mediaSource, trainedSigns]);
 
   useEffect(() => {
-    if (!isCameraActive) {
+    // If media source changes or becomes null, stop detection
+    if (mediaSource === null) {
       setIsDetecting(false);
     }
-  }, [isCameraActive]);
+  }, [mediaSource]);
 
   const handleToggleDetection = () => {
     if (trainedSigns.length === 0) {
@@ -82,16 +84,16 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       setRecognizedSign("No signs trained yet!");
       return;
     }
-    if (!isCameraActive) {
-      toast.error("Camera is paused. Please start the camera first.");
-      setRecognizedSign("Camera Paused");
+    if (mediaSource === null) {
+      toast.error("No media source active. Please start camera or upload a video.");
+      setRecognizedSign("No media active");
       return;
     }
     setIsDetecting((prev) => !prev);
   };
 
   const handleAddToSentence = () => {
-    if (recognizedSign && recognizedSign !== "Ready to detect" && recognizedSign !== "Detecting..." && recognizedSign !== "No match found" && recognizedSign !== "No hand detected..." && recognizedSign !== "Camera Paused" && recognizedSign !== "Detection Paused") {
+    if (recognizedSign && recognizedSign !== "Ready to detect" && recognizedSign !== "Detecting..." && recognizedSign !== "No match found" && recognizedSign !== "No hand detected..." && recognizedSign !== "No media active" && recognizedSign !== "Detection Paused") {
       setCurrentSentence((prev) => [...prev, recognizedSign]);
       toast.success(`Added "${recognizedSign}" to sentence!`);
     } else {
@@ -110,6 +112,35 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     toast.info(`Removed "${removedWord}" from sentence.`);
   };
 
+  const handleVideoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const url = URL.createObjectURL(file);
+      setSelectedVideoUrl(url);
+      setMediaSource('video');
+      setIsDetecting(false); // Pause detection when new video is loaded
+      toast.success("Video uploaded. Click 'Start Detection' to begin.");
+    } else {
+      setSelectedVideoUrl(null);
+      setMediaSource(null);
+      toast.error("No video file selected.");
+    }
+  };
+
+  const handleSwitchToCamera = () => {
+    setSelectedVideoUrl(null);
+    setMediaSource('camera');
+    setIsDetecting(false); // Pause detection when switching
+    toast.info("Switched to webcam mode.");
+  };
+
+  const handleStopMedia = () => {
+    setMediaSource(null);
+    setIsDetecting(false);
+    setSelectedVideoUrl(null); // Clear video URL if stopping
+    toast.info("Media stopped.");
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
       <h2 className="text-4xl font-bold text-gray-800 mb-8">Test Your Signs</h2>
@@ -118,27 +149,37 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         {/* Real-time Detection */}
         <Card className="shadow-lg">
           <CardHeader>
-            <CardTitle className="text-2xl">Real-time Detection</CardTitle>
+            <CardTitle className="text-2xl">Media Feed</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <HandLandmarks isActive={isCameraActive} onResults={handleHandLandmarksResults} />
+            <HandLandmarks mediaSource={mediaSource} videoUrl={selectedVideoUrl} onResults={handleHandLandmarksResults} />
             <div className="text-3xl font-semibold text-blue-600 mt-4">
               {recognizedSign}
             </div>
             <div className="flex flex-wrap justify-center gap-2 mt-4">
-              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
-                Start Camera
+              <Button onClick={handleSwitchToCamera} disabled={mediaSource === 'camera'}>
+                <Webcam className="mr-2 h-4 w-4" /> Use Webcam
               </Button>
-              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
-                Stop Camera
+              <label htmlFor="video-upload" className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 px-4 py-2 cursor-pointer">
+                <Video className="mr-2 h-4 w-4" /> Upload Video
+                <input
+                  id="video-upload"
+                  type="file"
+                  accept="video/*"
+                  onChange={handleVideoUpload}
+                  className="hidden"
+                />
+              </label>
+              <Button onClick={handleStopMedia} disabled={mediaSource === null}>
+                Stop Media
               </Button>
-              <Button onClick={handleToggleDetection} disabled={!isCameraActive || trainedSigns.length === 0}>
+              <Button onClick={handleToggleDetection} disabled={mediaSource === null || trainedSigns.length === 0}>
                 {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
                 {isDetecting ? "Pause Detection" : "Start Detection"}
               </Button>
               <Button
                 onClick={handleAddToSentence}
-                disabled={!isDetecting || recognizedSign === "No match found" || recognizedSign === "No hand detected..." || recognizedSign === "Detecting..."}
+                disabled={!isDetecting || recognizedSign === "No match found" || recognizedSign === "No hand detected..." || recognizedSign === "Detecting..." || recognizedSign === "No media active"}
                 className="bg-green-500 hover:bg-green-600 text-white"
               >
                 <Plus className="mr-2 h-4 w-4" /> Add to Sentence
