@@ -4,13 +4,14 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
 import { Sign } from "@/types";
 import { v4 as uuidv4 } from "uuid";
-import { Trash2, Camera, Square } from "lucide-react"; // Changed Video to Camera
-import HandLandmarks from "./HandLandmarks";
-import { Results, NormalizedLandmark } from "@mediapipe/hands";
-import { toast } from "sonner";
+import { Trash2, Camera } from "lucide-react";
+import HandLandmarks from "./HandLandmarks"; // Import the new component
+import { Results, NormalizedLandmark } from "@mediapipe/hands"; // Import Results and NormalizedLandmark type
+import { toast } from "sonner"; // Import toast for notifications
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
@@ -18,7 +19,7 @@ interface TrainingScreenProps {
   onNext: () => void;
 }
 
-const MAX_SAMPLES_PER_SIGN = 30; // Max number of static pose samples per sign
+const MAX_SAMPLES = 30;
 
 const TrainingScreen: React.FC<TrainingScreenProps> = ({
   trainedSigns,
@@ -26,23 +27,14 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   onNext,
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
-  const [isCameraActive, setIsCameraActive] = useState(true);
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Stores the latest single frame of landmarks
-
-  // Callback to receive continuous hand landmark results from HandLandmarks component
-  const handleHandLandmarksResults = useCallback((results: Results) => {
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
-    } else {
-      latestHandLandmarksRef.current = null;
-    }
-  }, []);
+  const [isCameraActive, setIsCameraActive] = useState(true); // Camera starts active by default
+  const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
 
   const handleAddSign = () => {
     if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
       setTrainedSigns((prev) => [
         ...prev,
-        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [] },
+        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [] }, // Initialize landmarkSamples
       ]);
       setNewSignName("");
       toast.success(`Sign "${newSignName.trim()}" added!`);
@@ -54,32 +46,32 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   };
 
   const handleCaptureSample = (signId: string) => {
-    if (!isCameraActive) {
-      toast.error("Camera is not active. Please start the camera first.");
-      return;
-    }
-    if (!latestHandLandmarksRef.current) {
-      toast.error("No hand detected. Please ensure your hand is visible to capture a sample.");
+    if (!currentHandLandmarks || !currentHandLandmarks.multiHandLandmarks || currentHandLandmarks.multiHandLandmarks.length === 0) {
+      console.warn("No hand landmarks detected to capture.");
+      toast.error("No hand detected. Please ensure your hand is visible in the camera.");
       return;
     }
 
+    const capturedLandmarks = currentHandLandmarks.multiHandLandmarks[0]; // Take the first detected hand
+
     setTrainedSigns((prev) =>
       prev.map((sign) =>
-        sign.id === signId && sign.samples < MAX_SAMPLES_PER_SIGN
+        sign.id === signId && sign.samples < MAX_SAMPLES
           ? {
               ...sign,
               samples: sign.samples + 1,
-              landmarkSamples: [...sign.landmarkSamples, latestHandLandmarksRef.current!], // Add the current single frame
+              landmarkSamples: [...sign.landmarkSamples, capturedLandmarks], // Store the landmarks
             }
           : sign
       )
     );
-    toast.success(`Captured a sample for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
+    toast.success(`Sample captured for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
+    console.log(`Captured sample for ${signId}:`, capturedLandmarks);
   };
 
   const handleClearSamples = (signId: string) => {
     setTrainedSigns((prev) =>
-      prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0, landmarkSamples: [] } : sign))
+      prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0, landmarkSamples: [] } : sign)) // Clear landmarkSamples too
     );
     toast.info("Samples cleared.");
   };
@@ -89,7 +81,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     toast.warning("Sign deleted.");
   };
 
-  const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES_PER_SIGN);
+  const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES);
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 lg:p-12 flex flex-col items-center">
@@ -102,7 +94,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
             <CardTitle className="text-2xl">Webcam Feed</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <HandLandmarks mediaSource={isCameraActive ? 'camera' : null} onResults={handleHandLandmarksResults} />
+            <HandLandmarks isActive={isCameraActive} onResults={setCurrentHandLandmarks} />
             <div className="flex space-x-2">
               <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
                 Start Camera
@@ -151,18 +143,17 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                 <Card key={sign.id} className="p-4 flex flex-col space-y-2">
                   <div className="flex justify-between items-center">
                     <h3 className="font-semibold text-lg">{sign.name}</h3>
-                    <div className="flex items-center space-x-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleCaptureSample(sign.id)}
-                        disabled={sign.samples >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
-                        className="flex items-center"
-                      >
-                        <Camera className="mr-2 h-4 w-4" /> Capture Sample ({sign.samples}/{MAX_SAMPLES_PER_SIGN})
-                      </Button>
-                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCaptureSample(sign.id)}
+                      disabled={sign.samples >= MAX_SAMPLES || !isCameraActive || !currentHandLandmarks?.multiHandLandmarks?.length}
+                      className="flex items-center"
+                    >
+                      <Camera className="mr-2 h-4 w-4" /> Capture ({sign.samples}/{MAX_SAMPLES})
+                    </Button>
                   </div>
+                  <Progress value={(sign.samples / MAX_SAMPLES) * 100} className="w-full" />
                   <div className="flex justify-end space-x-2 mt-2">
                     <Button
                       variant="secondary"
