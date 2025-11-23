@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
 import { Play, Pause, RotateCcw } from "lucide-react";
-import HandLandmarks from "./HandLandmarks"; // Import the new component
-import { Results } from "@mediapipe/hands"; // Import Results type
+import HandLandmarks from "./HandLandmarks";
+import { Results } from "@mediapipe/hands";
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -17,62 +17,69 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
   onTrainMore,
 }) => {
-  const [isCameraActive, setIsCameraActive] = useState(true); // Camera starts active by default
-  const [isDetecting, setIsDetecting] = useState(false);
-  const [recognizedSign, setRecognizedSign] = useState<string>("Detecting...");
+  const [isCameraActive, setIsCameraActive] = useState(true);
+  const [isDetecting, setIsDetecting] = useState(false); // Initially not detecting
+  const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [currentHandLandmarks, setCurrentHandLandmarks] = useState<Results | null>(null);
 
-  const startDetection = useCallback(() => {
-    if (trainedSigns.length === 0) {
-      setRecognizedSign("No signs trained yet!");
-      return;
-    }
-    setIsDetecting(true);
-    setRecognizedSign("Detecting...");
-    detectionIntervalRef.current = setInterval(() => {
-      // Placeholder for actual ML detection using currentHandLandmarks
-      // For now, it will randomly pick a trained sign.
-      if (currentHandLandmarks && currentHandLandmarks.multiHandLandmarks && currentHandLandmarks.multiHandLandmarks.length > 0) {
-        const randomIndex = Math.floor(Math.random() * trainedSigns.length);
-        setRecognizedSign(trainedSigns[randomIndex].name);
-      } else {
-        setRecognizedSign("No hand detected...");
-      }
-    }, 2000); // Detect every 2 seconds
-  }, [trainedSigns, currentHandLandmarks]);
-
-  const stopDetection = useCallback(() => {
+  // Effect to manage the detection interval
+  useEffect(() => {
+    // Clear any existing interval on effect re-run or cleanup
     if (detectionIntervalRef.current) {
       clearInterval(detectionIntervalRef.current);
       detectionIntervalRef.current = null;
     }
-    setIsDetecting(false);
-    setRecognizedSign("Detection Paused");
-  }, []);
 
-  useEffect(() => {
-    // Start detection automatically if camera is active and signs are trained
-    if (isCameraActive && trainedSigns.length > 0 && !isDetecting) {
-      startDetection();
-    } else if (!isCameraActive || trainedSigns.length === 0) {
-      stopDetection();
-      if (trainedSigns.length === 0) {
-        setRecognizedSign("No signs trained yet!");
-      } else if (!isCameraActive) {
+    if (isDetecting && isCameraActive && trainedSigns.length > 0) {
+      setRecognizedSign("Detecting...");
+      detectionIntervalRef.current = setInterval(() => {
+        if (currentHandLandmarks && currentHandLandmarks.multiHandLandmarks && currentHandLandmarks.multiHandLandmarks.length > 0) {
+          const randomIndex = Math.floor(Math.random() * trainedSigns.length);
+          setRecognizedSign(trainedSigns[randomIndex].name);
+        } else {
+          setRecognizedSign("No hand detected...");
+        }
+      }, 2000);
+    } else {
+      // Set appropriate message when detection is not active
+      if (!isCameraActive) {
         setRecognizedSign("Camera Paused");
+      } else if (trainedSigns.length === 0) {
+        setRecognizedSign("No signs trained yet!");
+      } else if (!isDetecting) { // Only if detection is explicitly paused by user
+        setRecognizedSign("Detection Paused");
       }
     }
-    return () => stopDetection(); // Cleanup on unmount or dependency change
-  }, [isCameraActive, trainedSigns, startDetection, stopDetection]);
+
+    // Cleanup function
+    return () => {
+      if (detectionIntervalRef.current) {
+        clearInterval(detectionIntervalRef.current);
+      }
+    };
+  }, [isDetecting, isCameraActive, trainedSigns, currentHandLandmarks]); // Dependencies for this effect
+
+  // Handle camera active state change
+  useEffect(() => {
+    if (!isCameraActive) {
+      setIsDetecting(false); // If camera is stopped, stop detection
+    }
+    // If camera becomes active, and there are trained signs,
+    // we don't automatically start detection, user has to press play.
+  }, [isCameraActive]);
 
 
   const handleToggleDetection = () => {
-    if (isDetecting) {
-      stopDetection();
-    } else {
-      startDetection();
+    if (trainedSigns.length === 0) {
+      setRecognizedSign("No signs trained yet!");
+      return;
     }
+    if (!isCameraActive) {
+      setRecognizedSign("Camera Paused");
+      return;
+    }
+    setIsDetecting((prev) => !prev);
   };
 
   return (
@@ -99,7 +106,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
               </Button>
               <Button onClick={handleToggleDetection} disabled={!isCameraActive || trainedSigns.length === 0}>
                 {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
-                {isDetecting ? "Pause Detection" : "Resume Detection"}
+                {isDetecting ? "Pause Detection" : "Start Detection"}
               </Button>
             </div>
           </CardContent>
