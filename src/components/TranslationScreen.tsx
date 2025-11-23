@@ -4,10 +4,11 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw } from "lucide-react";
+import { Play, Pause, RotateCcw, Plus, Eraser } from "lucide-react"; // Added Plus and Eraser icons
 import HandLandmarks from "./HandLandmarks";
-import { Results, NormalizedLandmark } from "@mediapipe/hands"; // Import Results and NormalizedLandmark
-import { recognizeSign } from "@/utils/handRecognition"; // Import the recognition utility
+import { Results, NormalizedLandmark } from "@mediapipe/hands";
+import { recognizeSign } from "@/utils/handRecognition";
+import { toast } from "sonner"; // Import toast for notifications
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -21,23 +22,20 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isCameraActive, setIsCameraActive] = useState(true);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
+  const [currentSentence, setCurrentSentence] = useState<string[]>([]); // New state for the sentence
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
-  // Use a ref to hold the latest hand landmarks without triggering useEffect re-runs
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Store NormalizedLandmark[]
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
 
-  // Update the ref whenever currentHandLandmarks changes
   const handleHandLandmarksResults = useCallback((results: Results) => {
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      latestHandLandmarksRef.current = results.multiHandLandmarks[0]; // Store only the first hand's landmarks
+      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
     } else {
       latestHandLandmarksRef.current = null;
     }
   }, []);
 
-  // Effect to manage the detection interval
   useEffect(() => {
-    // Clear any existing interval on effect re-run or cleanup
     if (detectionIntervalRef.current) {
       clearInterval(detectionIntervalRef.current);
       detectionIntervalRef.current = null;
@@ -46,53 +44,63 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     if (isDetecting && isCameraActive && trainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
       detectionIntervalRef.current = setInterval(() => {
-        // Access the latest landmarks from the ref
         const currentLandmarks = latestHandLandmarksRef.current;
         if (currentLandmarks) {
-          // Use the new recognition utility
-          const recognized = recognizeSign(currentLandmarks, trainedSigns, 0.2); // 0.2 is a starting threshold, may need tuning
+          const recognized = recognizeSign(currentLandmarks, trainedSigns, 0.2);
           setRecognizedSign(recognized || "No match found");
         } else {
           setRecognizedSign("No hand detected...");
         }
-      }, 500); // Detect more frequently, e.g., every 500ms
+      }, 500);
     } else {
-      // Set appropriate message when detection is not active
       if (!isCameraActive) {
         setRecognizedSign("Camera Paused");
       } else if (trainedSigns.length === 0) {
         setRecognizedSign("No signs trained yet!");
-      } else if (!isDetecting) { // Only if detection is explicitly paused by user
+      } else if (!isDetecting) {
         setRecognizedSign("Detection Paused");
       }
     }
 
-    // Cleanup function
     return () => {
       if (detectionIntervalRef.current) {
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, trainedSigns]); // Dependencies for this effect are now stable
+  }, [isDetecting, isCameraActive, trainedSigns]);
 
-  // Handle camera active state change
   useEffect(() => {
     if (!isCameraActive) {
-      setIsDetecting(false); // If camera is stopped, stop detection
+      setIsDetecting(false);
     }
   }, [isCameraActive]);
 
-
   const handleToggleDetection = () => {
     if (trainedSigns.length === 0) {
+      toast.error("Please train some signs first!");
       setRecognizedSign("No signs trained yet!");
       return;
     }
     if (!isCameraActive) {
+      toast.error("Camera is paused. Please start the camera first.");
       setRecognizedSign("Camera Paused");
       return;
     }
     setIsDetecting((prev) => !prev);
+  };
+
+  const handleAddToSentence = () => {
+    if (recognizedSign && recognizedSign !== "Ready to detect" && recognizedSign !== "Detecting..." && recognizedSign !== "No match found" && recognizedSign !== "No hand detected..." && recognizedSign !== "Camera Paused" && recognizedSign !== "Detection Paused") {
+      setCurrentSentence((prev) => [...prev, recognizedSign]);
+      toast.success(`Added "${recognizedSign}" to sentence!`);
+    } else {
+      toast.info("No valid sign to add to sentence.");
+    }
+  };
+
+  const handleClearSentence = () => {
+    setCurrentSentence([]);
+    toast.info("Sentence cleared.");
   };
 
   return (
@@ -106,12 +114,11 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
             <CardTitle className="text-2xl">Real-time Detection</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            {/* Pass the callback to update the ref */}
             <HandLandmarks isActive={isCameraActive} onResults={handleHandLandmarksResults} />
             <div className="text-3xl font-semibold text-blue-600 mt-4">
               {recognizedSign}
             </div>
-            <div className="flex space-x-2">
+            <div className="flex flex-wrap justify-center gap-2 mt-4">
               <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
                 Start Camera
               </Button>
@@ -122,33 +129,60 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                 {isDetecting ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
                 {isDetecting ? "Pause Detection" : "Start Detection"}
               </Button>
+              <Button
+                onClick={handleAddToSentence}
+                disabled={!isDetecting || recognizedSign === "No match found" || recognizedSign === "No hand detected..." || recognizedSign === "Detecting..."}
+                className="bg-green-500 hover:bg-green-600 text-white"
+              >
+                <Plus className="mr-2 h-4 w-4" /> Add to Sentence
+              </Button>
+              <Button
+                onClick={handleClearSentence}
+                disabled={currentSentence.length === 0}
+                variant="outline"
+              >
+                <Eraser className="mr-2 h-4 w-4" /> Clear Sentence
+              </Button>
             </div>
           </CardContent>
         </Card>
 
-        {/* Trained Signs List */}
-        <Card className="shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-2xl">All Trained Signs</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {trainedSigns.length === 0 ? (
-              <p className="text-gray-600 text-center">No signs have been trained yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {trainedSigns.map((sign) => (
-                  <li key={sign.id} className="flex justify-between items-center p-2 bg-gray-100 rounded-md">
-                    <span className="font-medium">{sign.name}</span>
-                    <span className="text-sm text-gray-600">{sign.samples} samples</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button onClick={onTrainMore} className="w-full mt-4">
-              <RotateCcw className="mr-2 h-4 w-4" /> Train More Signs
-            </Button>
-          </CardContent>
-        </Card>
+        {/* Sentence Builder and Trained Signs List */}
+        <div className="flex flex-col gap-8">
+          <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle className="text-2xl">Current Sentence</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
+                {currentSentence.length > 0 ? currentSentence.join(" ") : "Start adding signs to build your sentence!"}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-lg flex-grow">
+            <CardHeader>
+              <CardTitle className="text-2xl">All Trained Signs</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {trainedSigns.length === 0 ? (
+                <p className="text-gray-600 text-center">No signs have been trained yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {trainedSigns.map((sign) => (
+                    <li key={sign.id} className="flex justify-between items-center p-2 bg-gray-100 rounded-md">
+                      <span className="font-medium">{sign.name}</span>
+                      <span className="text-sm text-gray-600">{sign.samples} samples</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button onClick={onTrainMore} className="w-full mt-4">
+                <RotateCcw className="mr-2 h-4 w-4" /> Train More Signs
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
