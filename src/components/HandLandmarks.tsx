@@ -27,15 +27,18 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
     canvasCtx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
     canvasCtx.drawImage(results.image, 0, 0, canvasRef.current.width, canvasRef.current.height);
 
-    if (results.multiHandLandmarks) {
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      console.log("Hands detected, drawing connectors!");
       for (const landmarks of results.multiHandLandmarks) {
-        // Only drawing the green connectors as requested
         drawConnectors(canvasCtx, landmarks, Hands.HAND_CONNECTIONS, {
           color: "#00FF00",
           lineWidth: 5,
         });
-        // Removed drawLandmarks to only show connectors
+        // Optionally, for debugging, you could temporarily re-add drawLandmarks here
+        // drawLandmarks(canvasCtx, landmarks, { color: "#FF0000", lineWidth: 2 });
       }
+    } else {
+      console.log("No hands detected or landmarks are empty.");
     }
     canvasCtx.restore();
 
@@ -93,7 +96,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   return (
     <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
       <video ref={videoRef} className="absolute w-full h-full object-cover transform scaleX(-1)" autoPlay playsInline muted />
-      <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" />
+      <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" width="1280" height="720" />
       {!isActive && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
           Camera not active.
