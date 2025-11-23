@@ -98,17 +98,26 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         streamRef.current = stream; // Store the stream
         videoRef.current.srcObject = stream;
         videoRef.current.onloadedmetadata = () => {
+          console.log("Video onloadedmetadata event fired."); // New log
           if (videoRef.current && canvasRef.current) {
             canvasRef.current.width = videoRef.current.videoWidth;
             canvasRef.current.height = videoRef.current.videoHeight;
             console.log(`Canvas dimensions set to: ${canvasRef.current.width}x${canvasRef.current.height}`);
           }
-          videoRef.current?.play();
-          console.log("Camera stream loaded and playing.");
-          // Start sending frames to MediaPipe after video starts playing
-          if (isActive) {
-            animationFrameId.current = requestAnimationFrame(sendFramesToHands);
-          }
+          videoRef.current?.play()
+            .then(() => {
+              console.log("Video element started playing."); // New log for play success
+              // Start sending frames to MediaPipe after video starts playing
+              if (isActive) {
+                animationFrameId.current = requestAnimationFrame(sendFramesToHands);
+              }
+            })
+            .catch((playError) => {
+              console.error("Failed to play video element:", playError); // New log for play failure
+              toast.error(`Failed to play video: ${playError.message}.`);
+              setCameraError(`Failed to play video: ${playError.message}.`);
+            });
+          console.log("Camera stream loaded and playing (attempted)."); // Original log, now after play attempt
         };
       } catch (error) {
         console.error("Failed to start camera:", error);
