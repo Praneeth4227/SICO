@@ -19,6 +19,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   const onHandsResults = useCallback((results: Results) => {
+    console.log("onHandsResults callback triggered."); // New log
     if (!canvasRef.current || !videoRef.current) return;
 
     const canvasCtx = canvasRef.current.getContext("2d");
@@ -80,7 +81,10 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   // Function to send frames to MediaPipe
   const sendFramesToHands = useCallback(async () => {
     if (videoRef.current && handsRef.current && videoRef.current.readyState === 4) {
+      console.log("Sending frame to MediaPipe Hands."); // New log
       await handsRef.current.send({ image: videoRef.current });
+    } else {
+      console.log("Skipping frame send: video not ready or hands model not initialized."); // New log
     }
     if (isActive) {
       animationFrameId.current = requestAnimationFrame(sendFramesToHands);
