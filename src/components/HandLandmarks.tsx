@@ -4,6 +4,7 @@ import React, { useRef, useEffect, useCallback, useState } from "react";
 import { Hands, Results } from "@mediapipe/hands";
 import { Camera } from "@mediapipe/camera_utils";
 import { drawConnectors } from "@mediapipe/drawing_utils";
+import { toast } from "sonner"; // Import toast for notifications
 
 interface HandLandmarksProps {
   isActive: boolean;
@@ -16,6 +17,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
   const handsRef = useRef<Hands | null>(null);
   const cameraRef = useRef<Camera | null>(null);
   const [isCameraInitialized, setIsCameraInitialized] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null); // New state for camera errors
 
   const onHandsResults = useCallback((results: Results) => {
     if (!canvasRef.current || !videoRef.current) return;
@@ -33,7 +35,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
     }
 
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      console.log("Hands detected, drawing connectors!");
+      // console.log("Hands detected, drawing connectors!"); // Keep this for debugging if needed
       for (const landmarks of results.multiHandLandmarks) {
         drawConnectors(canvasCtx, landmarks, Hands.HAND_CONNECTIONS, {
           color: "#00FF00",
@@ -41,7 +43,7 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         });
       }
     } else {
-      console.log("No hands detected or landmarks are empty.");
+      // console.log("No hands detected or landmarks are empty."); // Keep this for debugging if needed
     }
     canvasCtx.restore();
 
@@ -70,10 +72,19 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
 
     if (isActive && videoRef.current && !isCameraInitialized) {
       console.log("Attempting to start camera...");
+      setCameraError(null); // Clear previous errors
+      
+      // Ensure videoRef.current is available before creating Camera instance
+      if (!videoRef.current) {
+        console.error("Video element not available to start camera.");
+        toast.error("Failed to start camera: Video element not ready.");
+        setCameraError("Video element not ready.");
+        return;
+      }
+
       cameraRef.current = new Camera(videoRef.current, {
         onFrame: async () => {
           if (handsRef.current && videoRef.current) {
-            // console.log("Sending frame to MediaPipe Hands."); // Uncomment for very verbose logging
             await handsRef.current.send({ image: videoRef.current });
           }
         },
@@ -92,12 +103,16 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
         })
         .catch((error) => {
           console.error("Failed to start camera:", error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          toast.error(`Failed to start camera: ${errorMessage}. Please check permissions.`);
+          setCameraError(`Failed to start camera: ${errorMessage}. Please check permissions.`);
           setIsCameraInitialized(false);
         });
     } else if (!isActive && cameraRef.current) {
       console.log("Stopping camera...");
       cameraRef.current.stop();
       setIsCameraInitialized(false);
+      setCameraError(null); // Clear error when camera is stopped
       cameraRef.current = null;
     }
 
@@ -119,9 +134,14 @@ const HandLandmarks: React.FC<HandLandmarksProps> = ({ isActive, onResults }) =>
     <div className="relative w-full aspect-video bg-gray-200 rounded-lg overflow-hidden">
       <video ref={videoRef} className="absolute w-full h-full object-cover transform scaleX(-1)" autoPlay playsInline muted />
       <canvas ref={canvasRef} className="absolute w-full h-full object-cover transform scaleX(-1)" />
-      {!isActive && (
+      {!isActive && !cameraError && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-800 bg-opacity-75 text-white text-lg">
           Camera not active.
+        </div>
+      )}
+      {cameraError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-red-800 bg-opacity-75 text-white text-lg p-4 text-center">
+          Error: {cameraError}
         </div>
       )}
     </div>
