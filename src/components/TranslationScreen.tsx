@@ -56,10 +56,11 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
 
     if (isDetecting && isCameraActive && allTrainedSigns.length > 0) {
       setRecognizedSign("Detecting...");
+      const intervalTime = detectionMode === 'word' ? 300 : 1000; // Faster for word, slower for sentence
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
         if (currentLandmarks) {
-          const recognized = recognizeSign(currentLandmarks, allTrainedSigns, 0.8); // Use all trained signs
+          const recognized = recognizeSign(currentLandmarks, allTrainedSigns, 1.5); // Increased threshold to 1.5
           setRecognizedSign(recognized || "No match found");
 
           if (detectionMode === 'sentence') {
@@ -88,7 +89,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         } else {
           setRecognizedSign("No hand detected...");
         }
-      }, 1000); // Increased interval to 1 second for sentence building to avoid rapid additions
+      }, intervalTime); 
     } else {
       if (!isCameraActive) {
         setRecognizedSign("Camera Paused");
