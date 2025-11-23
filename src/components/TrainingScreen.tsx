@@ -10,7 +10,8 @@ import { Sign } from "@/types";
 import { v4 as uuidv4 } from "uuid";
 import { Trash2, Camera } from "lucide-react";
 import HandLandmarks from "./HandLandmarks"; // Import the new component
-import { Results } from "@mediapipe/hands"; // Import Results type
+import { Results, NormalizedLandmark } from "@mediapipe/hands"; // Import Results and NormalizedLandmark type
+import { toast } from "sonner"; // Import toast for notifications
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
@@ -33,38 +34,51 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
       setTrainedSigns((prev) => [
         ...prev,
-        { id: uuidv4(), name: newSignName.trim(), samples: 0 },
+        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [] }, // Initialize landmarkSamples
       ]);
       setNewSignName("");
+      toast.success(`Sign "${newSignName.trim()}" added!`);
+    } else if (newSignName.trim()) {
+      toast.error(`Sign "${newSignName.trim()}" already exists.`);
+    } else {
+      toast.error("Sign name cannot be empty.");
     }
   };
 
   const handleCaptureSample = (signId: string) => {
     if (!currentHandLandmarks || !currentHandLandmarks.multiHandLandmarks || currentHandLandmarks.multiHandLandmarks.length === 0) {
       console.warn("No hand landmarks detected to capture.");
-      // Optionally show a toast notification
+      toast.error("No hand detected. Please ensure your hand is visible in the camera.");
       return;
     }
+
+    const capturedLandmarks = currentHandLandmarks.multiHandLandmarks[0]; // Take the first detected hand
 
     setTrainedSigns((prev) =>
       prev.map((sign) =>
         sign.id === signId && sign.samples < MAX_SAMPLES
-          ? { ...sign, samples: sign.samples + 1 }
+          ? {
+              ...sign,
+              samples: sign.samples + 1,
+              landmarkSamples: [...sign.landmarkSamples, capturedLandmarks], // Store the landmarks
+            }
           : sign
       )
     );
-    // In a real app, you'd save the `currentHandLandmarks` data here
-    console.log(`Captured sample for ${signId}:`, currentHandLandmarks.multiHandLandmarks);
+    toast.success(`Sample captured for "${trainedSigns.find(s => s.id === signId)?.name}"!`);
+    console.log(`Captured sample for ${signId}:`, capturedLandmarks);
   };
 
   const handleClearSamples = (signId: string) => {
     setTrainedSigns((prev) =>
-      prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0 } : sign))
+      prev.map((sign) => (sign.id === signId ? { ...sign, samples: 0, landmarkSamples: [] } : sign)) // Clear landmarkSamples too
     );
+    toast.info("Samples cleared.");
   };
 
   const handleDeleteSign = (signId: string) => {
     setTrainedSigns((prev) => prev.filter((sign) => sign.id !== signId));
+    toast.warning("Sign deleted.");
   };
 
   const allSignsTrained = trainedSigns.every(sign => sign.samples >= MAX_SAMPLES);

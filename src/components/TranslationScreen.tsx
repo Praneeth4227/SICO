@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
 import { Play, Pause, RotateCcw } from "lucide-react";
 import HandLandmarks from "./HandLandmarks";
-import { Results } from "@mediapipe/hands";
+import { Results, NormalizedLandmark } from "@mediapipe/hands"; // Import Results and NormalizedLandmark
+import { recognizeSign } from "@/utils/handRecognition"; // Import the recognition utility
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -18,16 +19,20 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   onTrainMore,
 }) => {
   const [isCameraActive, setIsCameraActive] = useState(true);
-  const [isDetecting, setIsDetecting] = useState(false); // Initially not detecting
+  const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   // Use a ref to hold the latest hand landmarks without triggering useEffect re-runs
-  const latestHandLandmarksRef = useRef<Results | null>(null);
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Store NormalizedLandmark[]
 
   // Update the ref whenever currentHandLandmarks changes
   const handleHandLandmarksResults = useCallback((results: Results) => {
-    latestHandLandmarksRef.current = results;
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      latestHandLandmarksRef.current = results.multiHandLandmarks[0]; // Store only the first hand's landmarks
+    } else {
+      latestHandLandmarksRef.current = null;
+    }
   }, []);
 
   // Effect to manage the detection interval
@@ -43,13 +48,14 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       detectionIntervalRef.current = setInterval(() => {
         // Access the latest landmarks from the ref
         const currentLandmarks = latestHandLandmarksRef.current;
-        if (currentLandmarks && currentLandmarks.multiHandLandmarks && currentLandmarks.multiHandLandmarks.length > 0) {
-          const randomIndex = Math.floor(Math.random() * trainedSigns.length);
-          setRecognizedSign(trainedSigns[randomIndex].name);
+        if (currentLandmarks) {
+          // Use the new recognition utility
+          const recognized = recognizeSign(currentLandmarks, trainedSigns, 0.2); // 0.2 is a starting threshold, may need tuning
+          setRecognizedSign(recognized || "No match found");
         } else {
           setRecognizedSign("No hand detected...");
         }
-      }, 2000); // Detect every 2 seconds
+      }, 500); // Detect more frequently, e.g., every 500ms
     } else {
       // Set appropriate message when detection is not active
       if (!isCameraActive) {
