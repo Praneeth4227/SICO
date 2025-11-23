@@ -18,8 +18,8 @@ interface TranslationScreenProps {
   onTrainMore: () => void;
 }
 
-const STABILITY_THRESHOLD = 3; // Adjusted number of consecutive detections before updating UI
-const WORD_DETECTION_INTERVAL = 600; // Adjusted interval for word detection
+const STABILITY_THRESHOLD = 5; // Adjusted number of consecutive detections before updating UI
+const WORD_DETECTION_INTERVAL = 800; // Adjusted interval for word detection
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
