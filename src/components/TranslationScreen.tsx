@@ -18,8 +18,8 @@ interface TranslationScreenProps {
   onTrainMore: () => void;
 }
 
-const STABILITY_THRESHOLD = 3; // Adjusted number of consecutive detections before updating UI
-const WORD_DETECTION_INTERVAL = 500; // Adjusted interval for word detection
+const STABILITY_THRESHOLD = 3; // Number of consecutive detections before updating UI
+const WORD_DETECTION_INTERVAL = 500; // Interval for word detection
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
@@ -73,67 +73,76 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         setRecognizedSign("Detecting...");
       }
       
-      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000;
+      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000; // Sentence mode might need a slightly longer interval for distinct gestures
 
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
 
         if (!currentLandmarks) {
-          // No hand detected
           lastStableSignRef.current = null;
           consecutiveDetectionsRef.current = 0;
           if (recognizedSignRef.current !== "No hand detected...") {
             setRecognizedSign("No hand detected...");
           }
-          return; // Exit early
+          return;
         }
 
-        // Hand is detected, try to recognize a sign
-        const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 2.5); // Adjusted threshold to 2.5
+        const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 2.5);
 
+        // --- Stability Logic ---
+        let stableDetectedSign: string | null = null;
         if (detectedSignName && detectedSignName === lastStableSignRef.current) {
           consecutiveDetectionsRef.current += 1;
         } else {
-          // New potential sign or no sign detected in this frame, reset stability count
           lastStableSignRef.current = detectedSignName;
           consecutiveDetectionsRef.current = 1;
         }
 
         if (consecutiveDetectionsRef.current >= STABILITY_THRESHOLD) {
-          // Stable detection achieved
-          const newStableSign = lastStableSignRef.current || "No match found";
-          if (recognizedSignRef.current !== newStableSign) {
-            setRecognizedSign(newStableSign);
-          }
-        } else {
-          // Not stable yet, or lost stability of a previously stable sign
-          if (recognizedSignRef.current !== "Detecting..." && recognizedSignRef.current !== "No hand detected...") {
-            // If we were showing a stable sign, but it's no longer stable,
-            // transition to "Detecting..." to indicate processing.
-            setRecognizedSign("Detecting...");
-          }
-          // If already "Detecting..." or "No hand detected...", do nothing to avoid unnecessary updates.
+          stableDetectedSign = lastStableSignRef.current;
         }
+        // --- End Stability Logic ---
 
-        // Sentence building logic (uses raw detectedSignName, but with 1s interval)
-        if (detectionMode === 'sentence') {
-          if (detectedSignName === startSentenceSign?.name && !isSentenceBuilding) {
-            setIsSentenceBuilding(true);
-            setCurrentSentence([]);
-            toast.info("Sentence building started!");
-          } else if (detectedSignName === stopSentenceSign?.name && isSentenceBuilding) {
-            setIsSentenceBuilding(false);
-            toast.info("Sentence building stopped!");
-          } else if (isSentenceBuilding && detectedSignName && detectedSignName !== startSentenceSign?.name && detectedSignName !== stopSentenceSign?.name) {
-            const recognizedSignObject = allTrainedSigns.find(s => s.name === detectedSignName);
-            if (recognizedSignObject && recognizedSignObject.type === 'regular') {
-              setCurrentSentence((prev) => {
-                if (prev.length === 0 || prev[prev.length - 1] !== detectedSignName) {
-                  toast.success(`Added "${detectedSignName}" to sentence!`);
-                  return [...prev, detectedSignName];
-                }
-                return prev;
-              });
+        if (detectionMode === 'word') {
+          const newDisplaySign = stableDetectedSign || "Detecting...";
+          if (recognizedSignRef.current !== newDisplaySign) {
+            setRecognizedSign(newDisplaySign);
+          }
+        } else { // detectionMode === 'sentence'
+          if (!isSentenceBuilding) {
+            if (stableDetectedSign === startSentenceSign?.name) {
+              setIsSentenceBuilding(true);
+              setCurrentSentence([]);
+              toast.info("Sentence building started!");
+              setRecognizedSign("Start Sentence Detected!"); // Update UI immediately
+            } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
+              // User performed a regular sign before starting sentence
+              toast.error("Please perform the 'Start Sentence' gesture first to begin building a sentence.");
+              setRecognizedSign("Waiting for 'Start Sentence'..."); // Keep this state
+            } else {
+              setRecognizedSign("Waiting for 'Start Sentence'...");
+            }
+          } else { // isSentenceBuilding is true
+            if (stableDetectedSign === stopSentenceSign?.name) {
+              setIsSentenceBuilding(false);
+              toast.success(`Sentence completed: "${currentSentence.join(" ")}"`);
+              setRecognizedSign("Stop Sentence Detected!"); // Update UI immediately
+            } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
+              const recognizedSignObject = allTrainedSigns.find(s => s.name === stableDetectedSign);
+              if (recognizedSignObject && recognizedSignObject.type === 'regular') {
+                setCurrentSentence((prev) => {
+                  if (prev.length === 0 || prev[prev.length - 1] !== stableDetectedSign) {
+                    toast.success(`Added "${stableDetectedSign}" to sentence!`);
+                    return [...prev, stableDetectedSign];
+                  }
+                  return prev;
+                });
+                setRecognizedSign(stableDetectedSign); // Show the added word
+              } else {
+                setRecognizedSign("Detecting words..."); // Keep detecting if not a regular sign
+              }
+            } else {
+              setRecognizedSign("Detecting words..."); // Default state while building
             }
           }
         }
@@ -153,6 +162,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       // Reset stability tracking when detection is off
       lastStableSignRef.current = null;
       consecutiveDetectionsRef.current = 0;
+      setIsSentenceBuilding(false); // Ensure sentence building is off if detection stops
     }
 
     return () => {
@@ -160,7 +170,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, allTrainedSigns, detectionMode, isSentenceBuilding, startSentenceSign, stopSentenceSign]);
+  }, [isDetecting, isCameraActive, allTrainedSigns, detectionMode, isSentenceBuilding, startSentenceSign, stopSentenceSign, currentSentence]);
 
   useEffect(() => {
     if (!isCameraActive) {
@@ -247,7 +257,9 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                 <CardHeader>
                   <CardTitle className="text-2xl">Current Sentence</CardTitle>
                   <p className="text-sm text-gray-500">
-                    Status: {isSentenceBuilding ? "Building..." : "Paused. Use 'Start Sentence' gesture to begin."}
+                    {isSentenceBuilding
+                      ? "Building... Perform 'Stop Sentence' gesture to finish."
+                      : "Paused. Perform 'Start Sentence' gesture to begin."}
                   </p>
                 </CardHeader>
                 <CardContent>
