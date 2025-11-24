@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
+import CompletedSentenceDisplay from "./components/CompletedSentenceDisplay"; // Import the new component
 
 const queryClient = new QueryClient();
 
@@ -16,8 +17,9 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
-          <Route path="/train" element={<Index />} /> {/* Added route for training screen */}
-          <Route path="/test" element={<Index />} />  {/* Added route for testing screen */}
+          <Route path="/train" element={<Index />} />
+          <Route path="/test" element={<Index />} />
+          <Route path="/completed-sentence" element={<CompletedSentenceDisplay />} /> {/* New route */}
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

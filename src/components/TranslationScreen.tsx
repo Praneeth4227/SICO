@@ -4,12 +4,13 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw, Eraser, ArrowLeft, ArrowRight, X } from "lucide-react"; // Added ArrowLeft, ArrowRight, X
+import { Play, Pause, RotateCcw, Eraser, ArrowLeft, ArrowRight, X } from "lucide-react";
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useNavigate } from "react-router-dom"; // Import useNavigate
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -27,11 +28,11 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   stopSentenceSign,
   onTrainMore,
 }) => {
+  const navigate = useNavigate(); // Initialize useNavigate
   const [isCameraActive, setIsCameraActive] = useState(true);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const [currentSentence, setCurrentSentence] = useState<string[]>([]);
-  const [completedSentence, setCompletedSentence] = useState<string | null>(null); // New state for completed sentence
   const [detectionMode, setDetectionMode] = useState<'word' | 'sentence'>('word');
   const [isSentenceBuilding, setIsSentenceBuilding] = useState(false);
 
@@ -114,7 +115,6 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
             if (stableDetectedSign === startSentenceSign?.name) {
               setIsSentenceBuilding(true);
               setCurrentSentence([]);
-              setCompletedSentence(null); // Clear any previously completed sentence
               toast.info("Sentence building started!");
               setRecognizedSign("Start Sentence Detected!"); // Update UI immediately
             } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
@@ -128,9 +128,10 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
             if (stableDetectedSign === stopSentenceSign?.name) {
               setIsSentenceBuilding(false);
               const finalSentence = currentSentence.join(" ");
-              setCompletedSentence(finalSentence); // Store the completed sentence
-              setCurrentSentence([]); // Clear current sentence
               toast.success(`Sentence completed: "${finalSentence}"`);
+              // Navigate to the new completed sentence display
+              navigate("/completed-sentence", { state: { sentence: finalSentence } });
+              setCurrentSentence([]); // Clear current sentence after navigating
               setRecognizedSign("Sentence completed. Ready for new sentence."); // Update UI immediately
             } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
               const recognizedSignObject = allTrainedSigns.find(s => s.name === stableDetectedSign);
@@ -175,7 +176,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         clearInterval(detectionIntervalRef.current);
       }
     };
-  }, [isDetecting, isCameraActive, allTrainedSigns, detectionMode, isSentenceBuilding, startSentenceSign, stopSentenceSign, currentSentence]);
+  }, [isDetecting, isCameraActive, allTrainedSigns, detectionMode, isSentenceBuilding, startSentenceSign, stopSentenceSign, currentSentence, navigate]);
 
   useEffect(() => {
     if (!isCameraActive) {
@@ -203,7 +204,6 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
 
   const handleClearSentence = () => {
     setCurrentSentence([]);
-    setCompletedSentence(null); // Clear completed sentence as well
     toast.info("Sentence cleared.");
   };
 
@@ -283,72 +283,57 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                 <CardHeader>
                   <CardTitle className="text-2xl">Current Sentence</CardTitle>
                   <p className="text-sm text-gray-500">
-                    {isSentenceBuilding
+                    Status: {isSentenceBuilding
                       ? "Building... Perform 'Stop Sentence' gesture to finish."
-                      : completedSentence
-                        ? "Sentence completed. Ready for a new one!"
-                        : "Paused. Perform 'Start Sentence' gesture to begin."}
+                      : "Paused. Perform 'Start Sentence' gesture to begin."}
                   </p>
                 </CardHeader>
                 <CardContent>
-                  {isSentenceBuilding ? (
-                    <div className="flex flex-wrap gap-2 p-2 border rounded-md bg-gray-100 min-h-[3rem]">
-                      {currentSentence.length > 0 ? (
-                        currentSentence.map((word, index) => (
-                          <div key={index} className="flex items-center bg-blue-100 text-blue-800 rounded-full px-3 py-1 text-sm">
-                            <span>{word}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 ml-1"
-                              onClick={() => handleMoveWord(index, -1)} // Move left
-                              disabled={index === 0 || !isDetecting}
-                            >
-                              <ArrowLeft className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6"
-                              onClick={() => handleMoveWord(index, 1)} // Move right
-                              disabled={index === currentSentence.length - 1 || !isDetecting}
-                            >
-                              <ArrowRight className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 ml-1 text-red-500 hover:text-red-700"
-                              onClick={() => handleRemoveWord(index)}
-                              disabled={!isDetecting}
-                            >
-                              <X className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        ))
-                      ) : (
-                        <span className="text-gray-500">Start building your sentence!</span>
-                      )}
-                    </div>
-                  ) : completedSentence ? (
-                    <div className="space-y-4">
-                      <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100 font-semibold">
-                        "{completedSentence}"
-                      </p>
-                      <p className="text-gray-600 text-center">
-                        Perform the <span className="font-semibold">"Start Sentence"</span> gesture to begin a new sentence.
-                      </p>
-                    </div>
-                  ) : (
-                    <span className="text-gray-500">Start building your sentence!</span>
-                  )}
+                  <div className="flex flex-wrap gap-2 p-2 border rounded-md bg-gray-100 min-h-[3rem]">
+                    {currentSentence.length > 0 ? (
+                      currentSentence.map((word, index) => (
+                        <div key={index} className="flex items-center bg-blue-100 text-blue-800 rounded-full px-3 py-1 text-sm">
+                          <span>{word}</span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 ml-1"
+                            onClick={() => handleMoveWord(index, -1)} // Move left
+                            disabled={index === 0 || !isDetecting}
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => handleMoveWord(index, 1)} // Move right
+                            disabled={index === currentSentence.length - 1 || !isDetecting}
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 ml-1 text-red-500 hover:text-red-700"
+                            onClick={() => handleRemoveWord(index)}
+                            disabled={!isDetecting}
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="text-gray-500">Start building your sentence!</span>
+                    )}
+                  </div>
                   <Button
                     onClick={handleClearSentence}
-                    disabled={currentSentence.length === 0 && !completedSentence} // Disable if both are empty
+                    disabled={currentSentence.length === 0}
                     variant="outline"
                     className="mt-4 w-full"
                   >
-                    <Eraser className="mr-2 h-4 w-4" /> Clear All
+                    <Eraser className="mr-2 h-4 w-4" /> Clear Sentence
                   </Button>
                 </CardContent>
               </Card>
