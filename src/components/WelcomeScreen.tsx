@@ -14,7 +14,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
         <h1 className="text-7xl md:text-8xl lg:text-9xl font-extrabold mb-2 leading-tight">
           SI-CO
         </h1>
-        <p className="text-lg md:text-xl lg:text-2xl mb-6 opacity-90">
+        <p className="text-xl md:text-2xl lg:text-3xl mb-6 opacity-90">
           The Sign Converter
         </p>
         <p className="text-xl md:text-2xl mb-8 opacity-90">
