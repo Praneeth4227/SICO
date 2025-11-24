@@ -11,12 +11,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 text-white p-4">
       <div className="text-center max-w-2xl">
-        {/* Placeholder for your logo/image */}
-        <img 
-          src="/sico-logo.svg" // You'll need to add your image file to the public/ folder
-          alt="SI-CO Logo" 
-          className="mx-auto mb-8 h-32 w-32 md:h-48 md:w-48 object-contain" // Adjust size and styling as needed
-        />
+        {/* Removed placeholder for your logo/image */}
         <h1 className="text-7xl md:text-8xl lg:text-9xl font-extrabold mb-2 leading-tight">
           SI-CO
         </h1>
