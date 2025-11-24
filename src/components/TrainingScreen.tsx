@@ -11,7 +11,6 @@ import { Trash2, Camera } from "lucide-react";
 import HandLandmarks from "./HandLandmarks";
 import { NormalizedLandmark } from "@mediapipe/hands";
 import { toast } from "sonner";
-// Removed import for Switch component
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
@@ -23,7 +22,7 @@ interface TrainingScreenProps {
   onNext: () => void;
 }
 
-const MAX_SAMPLES_PER_SIGN = 15; // Reduced max number of static pose samples per sign for faster detection
+const MAX_SAMPLES_PER_SIGN = 15;
 
 const TrainingScreen: React.FC<TrainingScreenProps> = ({
   trainedSigns,
@@ -39,10 +38,9 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   const latestHandLandmarksRef = useRef<NormalizedLandmark[][] | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isCapturingSequence, setIsCapturingSequence] = useState<boolean>(false);
-  const [isContinuousLoopActive, setIsContinuousLoopActive] = useState(false); // State to manage the continuous loop after initial countdown
+  const [isContinuousLoopActive, setIsContinuousLoopActive] = useState(false);
   const captureTargetRef = useRef<{ signId: string; signType: Sign['type'] } | null>(null);
 
-  // Ref to keep track of current sample counts for quick access in continuous loop
   const currentSignSampleCountsRef = useRef<{ [key: string]: number }>({});
 
   // Update currentSignSampleCountsRef whenever relevant state changes
@@ -70,7 +68,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   const handleStopCapture = useCallback(() => {
     setCountdown(null);
     setIsCapturingSequence(false);
-    setIsContinuousLoopActive(false); // Reset this too
+    setIsContinuousLoopActive(false);
     captureTargetRef.current = null;
     toast.info("Capture stopped.");
   }, []);
@@ -83,14 +81,15 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       return false;
     }
 
-    const currentHandsData = latestHandLandmarksRef.current;
-    let sampleAdded = false;
     const currentSamples = currentSignSampleCountsRef.current[signId] || 0;
 
     if (currentSamples >= MAX_SAMPLES_PER_SIGN) {
       toast.info(`Max samples reached for this gesture.`);
       return false;
     }
+
+    const currentHandsData = latestHandLandmarksRef.current;
+    let sampleAdded = false;
 
     if (signType === 'regular') {
       setTrainedSigns((prev) => {
@@ -113,7 +112,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       setStartSentenceSign((prev) => {
         sampleAdded = true;
         const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: uuidv4(), name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' };
+          { id: signId, name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' }; // Use the passed signId
         currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
         toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
         return newSign;
@@ -122,7 +121,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       setStopSentenceSign((prev) => {
         sampleAdded = true;
         const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: uuidv4(), name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' };
+          { id: signId, name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' }; // Use the passed signId
         currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
         toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
         return newSign;
@@ -160,22 +159,17 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     if (isContinuousLoopActive && isCapturingSequence && captureTargetRef.current) {
       continuousTimer = setTimeout(() => {
         const { signId, signType } = captureTargetRef.current!;
-        const currentSamples = currentSignSampleCountsRef.current[signId] || 0;
+        
+        // Attempt to perform capture. performCapture will return false if max samples are reached
+        // or if no hand is detected.
+        const sampleAddedSuccessfully = performCapture(signId, signType);
 
-        if (currentSamples < MAX_SAMPLES_PER_SIGN) {
-          const sampleAddedSuccessfully = performCapture(signId, signType);
-          if (!sampleAddedSuccessfully) {
-            // If capture failed (e.g., no hand), stop the loop
-            setIsContinuousLoopActive(false);
-            handleStopCapture();
-          }
-          // If successful, this useEffect will re-run due to state change from performCapture,
-          // and schedule the next timeout.
-        } else {
-          // Max samples reached, stop the loop
+        if (!sampleAddedSuccessfully) {
+          // If performCapture failed (either max samples reached or no hand detected), stop the loop.
           setIsContinuousLoopActive(false);
           handleStopCapture();
         }
+        // If successful, the state update will cause this useEffect to re-run and schedule the next capture.
       }, 1000); // 1 second pause between continuous captures
     }
 
@@ -184,7 +178,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         clearTimeout(continuousTimer);
       }
     };
-  }, [isContinuousLoopActive, isCapturingSequence, captureTargetRef, performCapture, handleStopCapture, trainedSigns, startSentenceSign, stopSentenceSign]);
+  }, [isContinuousLoopActive, isCapturingSequence, captureTargetRef, performCapture, handleStopCapture]);
 
 
   const startCaptureCountdown = (signId: string, signType: Sign['type'] = 'regular') => {
@@ -192,8 +186,17 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       toast.error("Camera is not active. Please start the camera first.");
       return;
     }
+
+    let targetId = signId;
+    // If the sentence sign doesn't exist yet, generate a new ID for it to track samples
+    if (signType === 'start_sentence' && !startSentenceSign) {
+      targetId = uuidv4();
+    } else if (signType === 'stop_sentence' && !stopSentenceSign) {
+      targetId = uuidv4();
+    }
+
     setIsCapturingSequence(true);
-    captureTargetRef.current = { signId, signType };
+    captureTargetRef.current = { signId: targetId, signType };
     setCountdown(3);
     toast.info("Get ready to pose! Capturing in 3...");
   };
@@ -290,8 +293,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
           </CardContent>
         </Card>
       </div>
-
-      {/* Removed Capture Settings Card */}
 
       {/* Manage Regular Gestures */}
       <Card className="w-full max-w-4xl mt-8 shadow-lg">
@@ -409,7 +410,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         <Button onClick={onNext} disabled={!canProceed || isCapturingSequence} className="px-8 py-3 text-lg">
           Next: Test Signs
         </Button>
-        {/* Removed Stop Capture Button */}
       </div>
     </div>
   );
