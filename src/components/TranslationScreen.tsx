@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sign } from "@/types";
-import { Play, Pause, RotateCcw, Eraser } from "lucide-react";
+import { Play, Pause, RotateCcw, Eraser, ArrowLeft, ArrowRight, X } from "lucide-react"; // Added ArrowLeft, ArrowRight, X
 import HandLandmarks from "./HandLandmarks";
 import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
@@ -137,7 +137,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                   }
                   return prev;
                 });
-                setRecognizedSign(stableDetectedSign); // Show the added word
+                setRecognizedSign("Detecting words..."); // Keep this general
               } else {
                 setRecognizedSign("Detecting words..."); // Keep detecting if not a regular sign
               }
@@ -201,6 +201,26 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     toast.info("Sentence cleared.");
   };
 
+  const handleRemoveWord = (indexToRemove: number) => {
+    setCurrentSentence((prev) => prev.filter((_, index) => index !== indexToRemove));
+    toast.info("Word removed from sentence.");
+  };
+
+  const handleMoveWord = (indexToMove: number, direction: -1 | 1) => {
+    setCurrentSentence((prev) => {
+      const newSentence = [...prev];
+      const newIndex = indexToMove + direction;
+
+      if (newIndex >= 0 && newIndex < newSentence.length) {
+        const [movedWord] = newSentence.splice(indexToMove, 1);
+        newSentence.splice(newIndex, 0, movedWord);
+        toast.info("Word moved.");
+        return newSentence;
+      }
+      return prev;
+    });
+  };
+
   const canStartSentenceDetection = trainedSigns.length > 0 && startSentenceSign && stopSentenceSign;
 
   return (
@@ -257,15 +277,50 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                 <CardHeader>
                   <CardTitle className="text-2xl">Current Sentence</CardTitle>
                   <p className="text-sm text-gray-500">
-                    {isSentenceBuilding
+                    Status: {isSentenceBuilding
                       ? "Building... Perform 'Stop Sentence' gesture to finish."
-                      : "Paused. Perform 'Start Sentence' gesture to begin."}
+                      : "Paused. Use 'Start Sentence' gesture to begin."}
                   </p>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-xl text-gray-700 min-h-[3rem] border p-3 rounded-md bg-gray-100">
-                    {currentSentence.length > 0 ? currentSentence.join(" ") : "Start building your sentence!"}
-                  </p>
+                  <div className="flex flex-wrap gap-2 p-2 border rounded-md bg-gray-100 min-h-[3rem]">
+                    {currentSentence.length > 0 ? (
+                      currentSentence.map((word, index) => (
+                        <div key={index} className="flex items-center bg-blue-100 text-blue-800 rounded-full px-3 py-1 text-sm">
+                          <span>{word}</span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 ml-1"
+                            onClick={() => handleMoveWord(index, -1)} // Move left
+                            disabled={index === 0 || !isDetecting}
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={() => handleMoveWord(index, 1)} // Move right
+                            disabled={index === currentSentence.length - 1 || !isDetecting}
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 ml-1 text-red-500 hover:text-red-700"
+                            onClick={() => handleRemoveWord(index)}
+                            disabled={!isDetecting}
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="text-gray-500">Start building your sentence!</span>
+                    )}
+                  </div>
                   <Button
                     onClick={handleClearSentence}
                     disabled={currentSentence.length === 0}
