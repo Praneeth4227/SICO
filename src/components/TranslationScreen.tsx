@@ -51,7 +51,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isSentenceBuilding, setIsSentenceBuilding] = useState(false);
 
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Corrected initialization
+  // Now stores an array of hands (NormalizedLandmark[][])
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[][] | null>(null);
 
   // Refs for detection stability and latest state
   const lastStableSignRef = useRef<string | null>(null);
@@ -69,9 +70,10 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     ...(stopSentenceSign ? [stopSentenceSign] : []),
   ];
 
-  const handleHandLandmarksResults = useCallback((results: Results) => {
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
+  // Callback now receives multiHandLandmarks directly
+  const handleHandLandmarksResults = useCallback((multiHandLandmarks: NormalizedLandmark[][]) => {
+    if (multiHandLandmarks && multiHandLandmarks.length > 0) {
+      latestHandLandmarksRef.current = multiHandLandmarks;
     } else {
       latestHandLandmarksRef.current = null;
     }
@@ -101,9 +103,9 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000;
 
       detectionIntervalRef.current = setInterval(() => {
-        const currentLandmarks = latestHandLandmarksRef.current;
+        const currentHandsData = latestHandLandmarksRef.current; // This is NormalizedLandmark[][]
 
-        if (!currentLandmarks) {
+        if (!currentHandsData || currentHandsData.length === 0) { // Check for any hand
           lastStableSignRef.current = null;
           consecutiveDetectionsRef.current = 0;
           if (recognizedSignRef.current !== "No hand detected...") {
@@ -112,7 +114,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
           return;
         }
 
-        const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 2.5);
+        // Pass the array of hands to recognizeSign
+        const detectedSignName = recognizeSign(currentHandsData, allTrainedSigns, 2.5);
 
         // --- Stability Logic ---
         let stableDetectedSign: string | null = null;

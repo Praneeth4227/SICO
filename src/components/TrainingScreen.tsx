@@ -35,11 +35,13 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
   const [isCameraActive, setIsCameraActive] = useState(true);
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
+  // Now stores an array of hands (NormalizedLandmark[][])
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[][] | null>(null);
 
-  const handleHandLandmarksResults = useCallback((results: Results) => {
-    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-      latestHandLandmarksRef.current = results.multiHandLandmarks[0];
+  // Callback now receives multiHandLandmarks directly
+  const handleHandLandmarksResults = useCallback((multiHandLandmarks: NormalizedLandmark[][]) => {
+    if (multiHandLandmarks && multiHandLandmarks.length > 0) {
+      latestHandLandmarksRef.current = multiHandLandmarks;
     } else {
       latestHandLandmarksRef.current = null;
     }
@@ -65,10 +67,13 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       toast.error("Camera is not active. Please start the camera first.");
       return;
     }
-    if (!latestHandLandmarksRef.current) {
-      toast.error("No hand detected. Please ensure your hand is visible to capture a sample.");
+    // Check if any hand is detected
+    if (!latestHandLandmarksRef.current || latestHandLandmarksRef.current.length === 0) {
+      toast.error("No hand detected. Please ensure your hand(s) are visible to capture a sample.");
       return;
     }
+
+    const currentHandsData = latestHandLandmarksRef.current; // This is NormalizedLandmark[][]
 
     if (signType === 'regular') {
       setTrainedSigns((prev) =>
@@ -77,7 +82,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
             ? {
                 ...sign,
                 samples: sign.samples + 1,
-                landmarkSamples: [...sign.landmarkSamples, latestHandLandmarksRef.current!],
+                landmarkSamples: [...sign.landmarkSamples, currentHandsData], // Store the array of hands
               }
             : sign
         )
@@ -87,8 +92,8 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       setStartSentenceSign((prev) => {
         const currentSamples = prev ? prev.samples : 0;
         if (currentSamples < MAX_SAMPLES_PER_SIGN) {
-          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, latestHandLandmarksRef.current!] } :
-            { id: uuidv4(), name: "Start Sentence", samples: 1, landmarkSamples: [latestHandLandmarksRef.current!], type: 'start_sentence' };
+          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, currentHandsData] } :
+            { id: uuidv4(), name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' };
           toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
           return newSign;
         }
@@ -98,8 +103,8 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       setStopSentenceSign((prev) => {
         const currentSamples = prev ? prev.samples : 0;
         if (currentSamples < MAX_SAMPLES_PER_SIGN) {
-          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, latestHandLandmarksRef.current!] } :
-            { id: uuidv4(), name: "Stop Sentence", samples: 1, landmarkSamples: [latestHandLandmarksRef.current!], type: 'stop_sentence' };
+          const newSign = prev ? { ...prev, samples: currentSamples + 1, landmarkSamples: [...prev.landmarkSamples, currentHandsData] } :
+            { id: uuidv4(), name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' };
           toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
           return newSign;
         }

@@ -38,15 +38,16 @@ const calculateLandmarkDistance = (
 
 // Function to recognize a sign by comparing current landmarks to trained samples
 export const recognizeSign = (
-  currentHandLandmarks: NormalizedLandmark[],
+  currentHandsLandmarks: NormalizedLandmark[][], // Now an array of hands
   trainedSigns: Sign[],
   threshold: number = 2.5 // A threshold to determine if a match is good enough
 ): string | null => {
-  if (!currentHandLandmarks || currentHandLandmarks.length === 0 || trainedSigns.length === 0) {
+  if (!currentHandsLandmarks || currentHandsLandmarks.length === 0 || trainedSigns.length === 0) {
     return null;
   }
 
-  const normalizedCurrentLandmarks = normalizeLandmarks(currentHandLandmarks);
+  // Normalize all current hands
+  const normalizedCurrentHands = currentHandsLandmarks.map(hand => normalizeLandmarks(hand));
 
   let bestMatch: string | null = null;
   let minOverallDistance = Infinity;
@@ -55,14 +56,36 @@ export const recognizeSign = (
     if (trainedSign.landmarkSamples.length === 0) continue;
 
     let minDistanceForThisSign = Infinity; // Track minimum distance for the current sign
-    for (const sampleLandmarks of trainedSign.landmarkSamples) {
-      const normalizedSampleLandmarks = normalizeLandmarks(sampleLandmarks);
-      const distance = calculateLandmarkDistance(
-        normalizedCurrentLandmarks,
-        normalizedSampleLandmarks
-      );
-      if (distance < minDistanceForThisSign) {
-        minDistanceForThisSign = distance;
+
+    for (const sampleHands of trainedSign.landmarkSamples) { // sampleHands is NormalizedLandmark[][]
+      // Check if the number of detected hands matches the number of hands in the sample
+      if (normalizedCurrentHands.length !== sampleHands.length) {
+        continue; // Skip this sample if hand count doesn't match
+      }
+
+      let currentSampleDistance = 0;
+      let validComparison = true;
+
+      // Compare each hand in the current detection with each hand in the sample
+      // Assuming order matters (e.g., first detected hand corresponds to first trained hand)
+      for (let i = 0; i < normalizedCurrentHands.length; i++) {
+        const normalizedCurrentHand = normalizedCurrentHands[i];
+        const sampleHand = sampleHands[i];
+
+        if (!normalizedCurrentHand || !sampleHand || normalizedCurrentHand.length === 0 || sampleHand.length === 0) {
+          validComparison = false;
+          break;
+        }
+
+        const normalizedSampleHand = normalizeLandmarks(sampleHand);
+        currentSampleDistance += calculateLandmarkDistance(
+          normalizedCurrentHand,
+          normalizedSampleHand
+        );
+      }
+
+      if (validComparison && currentSampleDistance < minDistanceForThisSign) {
+        minDistanceForThisSign = currentSampleDistance;
       }
     }
 
