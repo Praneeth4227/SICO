@@ -20,7 +20,8 @@ interface TranslationScreenProps {
 }
 
 const STABILITY_THRESHOLD = 3; // Number of consecutive detections before updating UI
-const WORD_DETECTION_INTERVAL = 500; // Interval for word detection
+const WORD_DETECTION_INTERVAL = 200; // Reduced interval for word detection (was 500ms)
+const SENTENCE_DETECTION_INTERVAL = 500; // Reduced interval for sentence detection (was 1000ms)
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
@@ -100,7 +101,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
         setRecognizedSign("Detecting...");
       }
       
-      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000;
+      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : SENTENCE_DETECTION_INTERVAL; // Use new constant
 
       detectionIntervalRef.current = setInterval(() => {
         const currentHandsData = latestHandLandmarksRef.current; // This is NormalizedLandmark[][]
