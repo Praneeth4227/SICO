@@ -11,7 +11,7 @@ import { Trash2, Camera } from "lucide-react";
 import HandLandmarks from "./HandLandmarks";
 import { NormalizedLandmark } from "@mediapipe/hands";
 import { toast } from "sonner";
-import { Switch } from "@/components/ui/switch"; // Import Switch component
+// Removed import for Switch component
 
 interface TrainingScreenProps {
   trainedSigns: Sign[];
@@ -39,8 +39,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   const latestHandLandmarksRef = useRef<NormalizedLandmark[][] | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isCapturingSequence, setIsCapturingSequence] = useState<boolean>(false);
-  const [isContinuousCapturing, setIsContinuousCapturing] = useState<boolean>(false); // New state for continuous capture
-  const [isContinuousModeEnabled, setIsContinuousModeEnabled] = useState(false); // New state for continuous mode toggle
   const [isContinuousLoopActive, setIsContinuousLoopActive] = useState(false); // State to manage the continuous loop after initial countdown
   const captureTargetRef = useRef<{ signId: string; signType: Sign['type'] } | null>(null);
 
@@ -72,7 +70,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   const handleStopCapture = useCallback(() => {
     setCountdown(null);
     setIsCapturingSequence(false);
-    setIsContinuousCapturing(false);
     setIsContinuousLoopActive(false); // Reset this too
     captureTargetRef.current = null;
     toast.info("Capture stopped.");
@@ -144,10 +141,10 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         const { signId, signType } = captureTargetRef.current;
         const sampleAddedSuccessfully = performCapture(signId, signType);
 
-        if (sampleAddedSuccessfully && isContinuousCapturing) {
-          setIsContinuousLoopActive(true); // Start the continuous loop
+        if (sampleAddedSuccessfully) { // Always start continuous loop if first capture is successful
+          setIsContinuousLoopActive(true);
         } else {
-          handleStopCapture(); // Stop if not continuous or first capture failed
+          handleStopCapture(); // Stop if first capture failed
         }
       } else {
         handleStopCapture(); // No capture target, just reset
@@ -155,7 +152,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       setCountdown(null); // Clear countdown display after initial capture
     }
     return () => clearTimeout(timer);
-  }, [countdown, isContinuousCapturing, performCapture, handleStopCapture]);
+  }, [countdown, performCapture, handleStopCapture]);
 
   // Effect for the continuous capture loop after the initial countdown
   useEffect(() => {
@@ -196,7 +193,6 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       return;
     }
     setIsCapturingSequence(true);
-    setIsContinuousCapturing(isContinuousModeEnabled); // Set continuous flag based on toggle
     captureTargetRef.current = { signId, signType };
     setCountdown(3);
     toast.info("Get ready to pose! Capturing in 3...");
@@ -295,21 +291,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         </Card>
       </div>
 
-      {/* Capture Settings */}
-      <Card className="w-full max-w-4xl mt-8 shadow-lg">
-        <CardHeader>
-          <CardTitle className="text-2xl">Capture Settings</CardTitle>
-        </CardHeader>
-        <CardContent className="flex items-center justify-between">
-          <Label htmlFor="continuous-capture" className="text-lg">Continuous Capture Mode</Label>
-          <Switch
-            id="continuous-capture"
-            checked={isContinuousModeEnabled}
-            onCheckedChange={setIsContinuousModeEnabled}
-            disabled={isCapturingSequence}
-          />
-        </CardContent>
-      </Card>
+      {/* Removed Capture Settings Card */}
 
       {/* Manage Regular Gestures */}
       <Card className="w-full max-w-4xl mt-8 shadow-lg">
@@ -427,13 +409,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         <Button onClick={onNext} disabled={!canProceed || isCapturingSequence} className="px-8 py-3 text-lg">
           Next: Test Signs
         </Button>
-        <Button
-          onClick={handleStopCapture}
-          disabled={!isCapturingSequence}
-          className="px-8 py-3 text-lg bg-red-600 hover:bg-red-700"
-        >
-          Stop Capture
-        </Button>
+        {/* Removed Stop Capture Button */}
       </div>
     </div>
   );
