@@ -17,7 +17,7 @@ const CompletedSentenceDisplay: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-green-400 to-blue-500 text-white p-4 text-center">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-gray-800 p-4 text-center">
       <div className="max-w-3xl bg-white text-gray-800 p-8 rounded-lg shadow-xl">
         <h1 className="text-4xl md:text-5xl font-extrabold mb-6">Sentence Completed!</h1>
         <p className="text-2xl md:text-3xl font-semibold mb-8 italic">
