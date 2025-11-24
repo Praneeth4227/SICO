@@ -40,7 +40,7 @@ const calculateLandmarkDistance = (
 export const recognizeSign = (
   currentHandLandmarks: NormalizedLandmark[],
   trainedSigns: Sign[],
-  threshold: number = 0.2 // A threshold to determine if a match is good enough, needs tuning
+  threshold: number = 2.5 // A threshold to determine if a match is good enough
 ): string | null => {
   if (!currentHandLandmarks || currentHandLandmarks.length === 0 || trainedSigns.length === 0) {
     return null;
@@ -49,30 +49,32 @@ export const recognizeSign = (
   const normalizedCurrentLandmarks = normalizeLandmarks(currentHandLandmarks);
 
   let bestMatch: string | null = null;
-  let minDistance = Infinity;
+  let minOverallDistance = Infinity;
 
   for (const trainedSign of trainedSigns) {
     if (trainedSign.landmarkSamples.length === 0) continue;
 
-    // Calculate average distance to all samples of this trained sign
-    let totalDistance = 0;
+    let minDistanceForThisSign = Infinity; // Track minimum distance for the current sign
     for (const sampleLandmarks of trainedSign.landmarkSamples) {
       const normalizedSampleLandmarks = normalizeLandmarks(sampleLandmarks);
-      totalDistance += calculateLandmarkDistance(
+      const distance = calculateLandmarkDistance(
         normalizedCurrentLandmarks,
         normalizedSampleLandmarks
       );
+      if (distance < minDistanceForThisSign) {
+        minDistanceForThisSign = distance;
+      }
     }
-    const averageDistance = totalDistance / trainedSign.landmarkSamples.length;
 
-    if (averageDistance < minDistance) {
-      minDistance = averageDistance;
+    // Now compare the best distance for this sign with the overall best
+    if (minDistanceForThisSign < minOverallDistance) {
+      minOverallDistance = minDistanceForThisSign;
       bestMatch = trainedSign.name;
     }
   }
 
   // Only return a match if it's below the threshold
-  if (minDistance < threshold) {
+  if (minOverallDistance < threshold) {
     return bestMatch;
   }
 
