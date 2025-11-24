@@ -32,7 +32,13 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const location = useLocation(); // Initialize useLocation
 
   const [isCameraActive, setIsCameraActive] = useState(true);
-  const [isDetecting, setIsDetecting] = useState(false);
+  
+  // Initialize isDetecting based on navigation state
+  const [isDetecting, setIsDetecting] = useState(() => {
+    const state = location.state as { startDetectionActive?: boolean } | undefined;
+    return state?.startDetectionActive || false;
+  });
+
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const [currentSentence, setCurrentSentence] = useState<string[]>([]);
   
@@ -45,7 +51,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isSentenceBuilding, setIsSentenceBuilding] = useState(false);
 
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(latestHandLandmarksRef.current); // Initialize with current ref value
 
   // Refs for detection stability and latest state
   const lastStableSignRef = useRef<string | null>(null);
@@ -73,8 +79,8 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
 
   // Effect to clear navigation state after it's been used
   useEffect(() => {
-    const state = location.state as { startSentenceDetection?: boolean } | undefined;
-    if (state?.startSentenceDetection) {
+    const state = location.state as { startSentenceDetection?: boolean; startDetectionActive?: boolean } | undefined;
+    if (state?.startSentenceDetection || state?.startDetectionActive) {
       // Clear the state from history to prevent re-applying on back/forward
       navigate(location.pathname, { replace: true, state: {} });
     }

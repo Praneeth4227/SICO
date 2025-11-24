@@ -12,7 +12,8 @@ const CompletedSentenceDisplay: React.FC = () => {
 
   const handleStartNewSentence = () => {
     // Navigate back to the TranslationScreen and pass state to open in sentence detection mode
-    navigate("/test", { state: { startSentenceDetection: true } });
+    // and also to keep detection active
+    navigate("/test", { state: { startSentenceDetection: true, startDetectionActive: true } });
   };
 
   return (
