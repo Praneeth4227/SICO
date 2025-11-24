@@ -1,3 +1,5 @@
+"use client";
+
 import React from 'react';
 import { Button } from "@/components/ui/button";
 
@@ -9,9 +11,12 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 text-white p-4">
       <div className="text-center max-w-2xl">
-        <h1 className="text-5xl md:text-6xl font-extrabold mb-6 leading-tight">
-          Sign Language Translator
+        <h1 className="text-5xl md:text-6xl font-extrabold mb-2 leading-tight">
+          SI-CO
         </h1>
+        <p className="text-xl md:text-2xl mb-6 opacity-90">
+          sign-converter
+        </p>
         <p className="text-xl md:text-2xl mb-8 opacity-90">
           Train custom hand gesture recognition models and test real-time sign language detection through your webcam.
         </p>
