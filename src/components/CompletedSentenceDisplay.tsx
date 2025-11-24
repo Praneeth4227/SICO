@@ -11,7 +11,8 @@ const CompletedSentenceDisplay: React.FC = () => {
   const completedSentence = location.state?.sentence || "No sentence completed yet.";
 
   const handleStartNewSentence = () => {
-    navigate("/test"); // Navigate back to the TranslationScreen
+    // Navigate back to the TranslationScreen and pass state to open in sentence detection mode
+    navigate("/test", { state: { startSentenceDetection: true } });
   };
 
   return (

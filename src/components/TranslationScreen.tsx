@@ -10,7 +10,7 @@ import { Results, NormalizedLandmark } from "@mediapipe/hands";
 import { recognizeSign } from "@/utils/handRecognition";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useNavigate } from "react-router-dom"; // Import useNavigate
+import { useNavigate, useLocation } from "react-router-dom"; // Import useLocation
 
 interface TranslationScreenProps {
   trainedSigns: Sign[];
@@ -28,21 +28,29 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   stopSentenceSign,
   onTrainMore,
 }) => {
-  const navigate = useNavigate(); // Initialize useNavigate
+  const navigate = useNavigate();
+  const location = useLocation(); // Initialize useLocation
+
   const [isCameraActive, setIsCameraActive] = useState(true);
   const [isDetecting, setIsDetecting] = useState(false);
   const [recognizedSign, setRecognizedSign] = useState<string>("Ready to detect");
   const [currentSentence, setCurrentSentence] = useState<string[]>([]);
-  const [detectionMode, setDetectionMode] = useState<'word' | 'sentence'>('word');
+  
+  // Initialize detectionMode based on navigation state
+  const [detectionMode, setDetectionMode] = useState<'word' | 'sentence'>(() => {
+    const state = location.state as { startSentenceDetection?: boolean } | undefined;
+    return state?.startSentenceDetection ? 'sentence' : 'word';
+  });
+  
   const [isSentenceBuilding, setIsSentenceBuilding] = useState(false);
 
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
 
   // Refs for detection stability and latest state
-  const lastStableSignRef = useRef<string | null>(null); // The sign that is currently being consistently detected
+  const lastStableSignRef = useRef<string | null>(null);
   const consecutiveDetectionsRef = useRef<number>(0);
-  const recognizedSignRef = useRef(recognizedSign); // Ref to hold the latest recognizedSign state
+  const recognizedSignRef = useRef(recognizedSign);
 
   // Keep the ref updated with the latest state
   useEffect(() => {
@@ -63,6 +71,16 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     }
   }, []);
 
+  // Effect to clear navigation state after it's been used
+  useEffect(() => {
+    const state = location.state as { startSentenceDetection?: boolean } | undefined;
+    if (state?.startSentenceDetection) {
+      // Clear the state from history to prevent re-applying on back/forward
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate]);
+
+
   useEffect(() => {
     if (detectionIntervalRef.current) {
       clearInterval(detectionIntervalRef.current);
@@ -70,12 +88,11 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     }
 
     if (isDetecting && isCameraActive && allTrainedSigns.length > 0) {
-      // Initial state when detection starts, or if it was paused and restarted
       if (recognizedSignRef.current === "Ready to detect" || recognizedSignRef.current === "Detection Paused") {
         setRecognizedSign("Detecting...");
       }
       
-      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000; // Sentence mode might need a slightly longer interval for distinct gestures
+      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000;
 
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
@@ -116,11 +133,10 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
               setIsSentenceBuilding(true);
               setCurrentSentence([]);
               toast.info("Sentence building started!");
-              setRecognizedSign("Start Sentence Detected!"); // Update UI immediately
+              setRecognizedSign("Start Sentence Detected!");
             } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
-              // User performed a regular sign before starting sentence
               toast.error("Please perform the 'Start Sentence' gesture first to begin building a sentence.");
-              setRecognizedSign("Waiting for 'Start Sentence'..."); // Keep this state
+              setRecognizedSign("Waiting for 'Start Sentence'...");
             } else {
               setRecognizedSign("Waiting for 'Start Sentence'...");
             }
@@ -129,10 +145,9 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
               setIsSentenceBuilding(false);
               const finalSentence = currentSentence.join(" ");
               toast.success(`Sentence completed: "${finalSentence}"`);
-              // Navigate to the new completed sentence display
               navigate("/completed-sentence", { state: { sentence: finalSentence } });
-              setCurrentSentence([]); // Clear current sentence after navigating
-              setRecognizedSign("Sentence completed. Ready for new sentence."); // Update UI immediately
+              setCurrentSentence([]);
+              setRecognizedSign("Sentence completed. Ready for new sentence.");
             } else if (stableDetectedSign && stableDetectedSign !== startSentenceSign?.name && stableDetectedSign !== stopSentenceSign?.name) {
               const recognizedSignObject = allTrainedSigns.find(s => s.name === stableDetectedSign);
               if (recognizedSignObject && recognizedSignObject.type === 'regular') {
@@ -143,12 +158,12 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
                   }
                   return prev;
                 });
-                setRecognizedSign("Detecting words..."); // Keep this general
+                setRecognizedSign("Detecting words...");
               } else {
-                setRecognizedSign("Detecting words..."); // Keep detecting if not a regular sign
+                setRecognizedSign("Detecting words...");
               }
             } else {
-              setRecognizedSign("Detecting words..."); // Default state while building
+              setRecognizedSign("Detecting words...");
             }
           }
         }
@@ -165,10 +180,9 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
       } else if (!isDetecting) {
         setRecognizedSign("Detection Paused");
       }
-      // Reset stability tracking when detection is off
       lastStableSignRef.current = null;
       consecutiveDetectionsRef.current = 0;
-      setIsSentenceBuilding(false); // Ensure sentence building is off if detection stops
+      setIsSentenceBuilding(false);
     }
 
     return () => {
