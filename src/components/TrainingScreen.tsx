@@ -111,8 +111,9 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     } else if (signType === 'start_sentence') {
       setStartSentenceSign((prev) => {
         sampleAdded = true;
+        // Use the provided signId, which is now guaranteed to be the correct one
         const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: signId, name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' }; // Use the passed signId
+          { id: signId, name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' }; 
         currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
         toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
         return newSign;
@@ -120,8 +121,9 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     } else if (signType === 'stop_sentence') {
       setStopSentenceSign((prev) => {
         sampleAdded = true;
+        // Use the provided signId, which is now guaranteed to be the correct one
         const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: signId, name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' }; // Use the passed signId
+          { id: signId, name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' }; 
         currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
         toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
         return newSign;
@@ -181,22 +183,35 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   }, [isContinuousLoopActive, isCapturingSequence, captureTargetRef, performCapture, handleStopCapture]);
 
 
-  const startCaptureCountdown = (signId: string, signType: Sign['type'] = 'regular') => {
+  const startCaptureCountdown = (initialSignId: string, signType: Sign['type'] = 'regular') => {
     if (!isCameraActive) {
       toast.error("Camera is not active. Please start the camera first.");
       return;
     }
 
-    let targetId = signId;
-    // If the sentence sign doesn't exist yet, generate a new ID for it to track samples
-    if (signType === 'start_sentence' && !startSentenceSign) {
-      targetId = uuidv4();
-    } else if (signType === 'stop_sentence' && !stopSentenceSign) {
-      targetId = uuidv4();
+    let actualSignId = initialSignId;
+
+    // For sentence signs, ensure they exist and have an ID before starting capture
+    if (signType === 'start_sentence') {
+      if (!startSentenceSign) {
+        const newId = uuidv4();
+        setStartSentenceSign({ id: newId, name: "Start Sentence", samples: 0, landmarkSamples: [], type: 'start_sentence' });
+        actualSignId = newId;
+      } else {
+        actualSignId = startSentenceSign.id;
+      }
+    } else if (signType === 'stop_sentence') {
+      if (!stopSentenceSign) {
+        const newId = uuidv4();
+        setStopSentenceSign({ id: newId, name: "Stop Sentence", samples: 0, landmarkSamples: [], type: 'stop_sentence' });
+        actualSignId = newId;
+      } else {
+        actualSignId = stopSentenceSign.id;
+      }
     }
 
     setIsCapturingSequence(true);
-    captureTargetRef.current = { signId: targetId, signType };
+    captureTargetRef.current = { signId: actualSignId, signType };
     setCountdown(3);
     toast.info("Get ready to pose! Capturing in 3...");
   };
