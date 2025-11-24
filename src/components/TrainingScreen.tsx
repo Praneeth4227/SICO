@@ -41,6 +41,9 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
   const [isContinuousLoopActive, setIsContinuousLoopActive] = useState(false);
   const captureTargetRef = useRef<{ signId: string; signType: Sign['type'] } | null>(null);
 
+  // Ref to keep track of current sample counts for quick access in continuous loop
+  // This ref is primarily for display and for the useEffect that updates it,
+  // but the core logic for stopping capture now relies on the 'prev' state in set functions.
   const currentSignSampleCountsRef = useRef<{ [key: string]: number }>({});
 
   // Update currentSignSampleCountsRef whenever relevant state changes
@@ -81,55 +84,60 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
       return false;
     }
 
-    const currentSamples = currentSignSampleCountsRef.current[signId] || 0;
-
-    if (currentSamples >= MAX_SAMPLES_PER_SIGN) {
-      toast.info(`Max samples reached for this gesture.`);
-      return false;
-    }
-
     const currentHandsData = latestHandLandmarksRef.current;
-    let sampleAdded = false;
+    let sampleAdded = false; // Flag to indicate if a sample was actually added
 
     if (signType === 'regular') {
       setTrainedSigns((prev) => {
-        const updatedSigns = prev.map((sign) => {
-          if (sign.id === signId) {
-            sampleAdded = true;
-            currentSignSampleCountsRef.current[sign.id] = sign.samples + 1; // Update ref immediately
-            toast.success(`Captured a sample for "${sign.name}"! (${sign.samples + 1}/${MAX_SAMPLES_PER_SIGN})`);
-            return {
-              ...sign,
-              samples: sign.samples + 1,
-              landmarkSamples: [...sign.landmarkSamples, currentHandsData],
-            };
-          }
-          return sign;
-        });
-        return updatedSigns;
+        const signToUpdate = prev.find(s => s.id === signId);
+        if (signToUpdate && signToUpdate.samples < MAX_SAMPLES_PER_SIGN) {
+          sampleAdded = true; // Set flag here
+          toast.success(`Captured a sample for "${signToUpdate.name}"! (${signToUpdate.samples + 1}/${MAX_SAMPLES_PER_SIGN})`);
+          return prev.map((sign) =>
+            sign.id === signId
+              ? { ...sign, samples: sign.samples + 1, landmarkSamples: [...sign.landmarkSamples, currentHandsData] }
+              : sign
+          );
+        }
+        return prev; // Return previous state if no update
       });
     } else if (signType === 'start_sentence') {
       setStartSentenceSign((prev) => {
-        sampleAdded = true;
-        // Use the provided signId, which is now guaranteed to be the correct one
-        const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: signId, name: "Start Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'start_sentence' }; 
-        currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
-        toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
-        return newSign;
+        // If prev is null, it means it was just initialized in startCaptureCountdown, so samples is 0
+        const currentSamples = prev?.samples || 0; 
+        if (currentSamples < MAX_SAMPLES_PER_SIGN) {
+          sampleAdded = true; // Set flag here
+          const newSign = { 
+            id: signId, // Use the ID passed to performCapture
+            name: "Start Sentence", 
+            samples: currentSamples + 1, 
+            landmarkSamples: [...(prev?.landmarkSamples || []), currentHandsData], 
+            type: 'start_sentence' 
+          };
+          toast.success(`Captured sample for "Start Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
+          return newSign;
+        }
+        return prev; // Return previous state if no update
       });
     } else if (signType === 'stop_sentence') {
       setStopSentenceSign((prev) => {
-        sampleAdded = true;
-        // Use the provided signId, which is now guaranteed to be the correct one
-        const newSign = prev ? { ...prev, samples: (prev.samples || 0) + 1, landmarkSamples: [...(prev.landmarkSamples || []), currentHandsData] } :
-          { id: signId, name: "Stop Sentence", samples: 1, landmarkSamples: [currentHandsData], type: 'stop_sentence' }; 
-        currentSignSampleCountsRef.current[newSign.id] = newSign.samples; // Update ref
-        toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
-        return newSign;
+        const currentSamples = prev?.samples || 0;
+        if (currentSamples < MAX_SAMPLES_PER_SIGN) {
+          sampleAdded = true; // Set flag here
+          const newSign = { 
+            id: signId, // Use the ID passed to performCapture
+            name: "Stop Sentence", 
+            samples: currentSamples + 1, 
+            landmarkSamples: [...(prev?.landmarkSamples || []), currentHandsData], 
+            type: 'stop_sentence' 
+          };
+          toast.success(`Captured sample for "Stop Sentence"! (${newSign.samples}/${MAX_SAMPLES_PER_SIGN})`);
+          return newSign;
+        }
+        return prev; // Return previous state if no update
       });
     }
-    return sampleAdded;
+    return sampleAdded; // This will correctly reflect if a sample was added or not
   }, [latestHandLandmarksRef, setTrainedSigns, setStartSentenceSign, setStopSentenceSign, handleStopCapture]);
 
   // Effect for the initial 3-2-1 countdown
@@ -195,6 +203,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     if (signType === 'start_sentence') {
       if (!startSentenceSign) {
         const newId = uuidv4();
+        // Initialize the state immediately so it's available for subsequent captures
         setStartSentenceSign({ id: newId, name: "Start Sentence", samples: 0, landmarkSamples: [], type: 'start_sentence' });
         actualSignId = newId;
       } else {
@@ -203,6 +212,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     } else if (signType === 'stop_sentence') {
       if (!stopSentenceSign) {
         const newId = uuidv4();
+        // Initialize the state immediately
         setStopSentenceSign({ id: newId, name: "Stop Sentence", samples: 0, landmarkSamples: [], type: 'stop_sentence' });
         actualSignId = newId;
       } else {
