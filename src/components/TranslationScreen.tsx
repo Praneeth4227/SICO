@@ -18,8 +18,8 @@ interface TranslationScreenProps {
   onTrainMore: () => void;
 }
 
-const STABILITY_THRESHOLD = 5; // Adjusted number of consecutive detections before updating UI
-const WORD_DETECTION_INTERVAL = 800; // Adjusted interval for word detection
+const STABILITY_THRESHOLD = 5; // Number of consecutive detections before updating UI
+const WORD_DETECTION_INTERVAL = 800; // Interval for word detection
 
 const TranslationScreen: React.FC<TranslationScreenProps> = ({
   trainedSigns,
@@ -37,9 +37,15 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
 
-  // Refs for detection stability
-  const lastStableSignRef = useRef<string | null>(null);
+  // Refs for detection stability and latest state
+  const lastStableSignRef = useRef<string | null>(null); // The sign that is currently being consistently detected
   const consecutiveDetectionsRef = useRef<number>(0);
+  const recognizedSignRef = useRef(recognizedSign); // Ref to hold the latest recognizedSign state
+
+  // Keep the ref updated with the latest state
+  useEffect(() => {
+    recognizedSignRef.current = recognizedSign;
+  }, [recognizedSign]);
 
   const allTrainedSigns = [
     ...trainedSigns,
@@ -62,57 +68,74 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
     }
 
     if (isDetecting && isCameraActive && allTrainedSigns.length > 0) {
-      setRecognizedSign("Detecting...");
-      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000; // Adjusted interval for word detection
+      // Initial state when detection starts, or if it was paused and restarted
+      if (recognizedSignRef.current === "Ready to detect" || recognizedSignRef.current === "Detection Paused") {
+        setRecognizedSign("Detecting...");
+      }
+      
+      const intervalTime = detectionMode === 'word' ? WORD_DETECTION_INTERVAL : 1000;
 
       detectionIntervalRef.current = setInterval(() => {
         const currentLandmarks = latestHandLandmarksRef.current;
-        if (currentLandmarks) {
-          const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 2.0); // Adjusted threshold to 2.0
 
-          // Logic for detection stability
-          if (detectedSignName && detectedSignName === lastStableSignRef.current) {
-            consecutiveDetectionsRef.current += 1;
-          } else {
-            lastStableSignRef.current = detectedSignName;
-            consecutiveDetectionsRef.current = 1;
-          }
-
-          if (consecutiveDetectionsRef.current >= STABILITY_THRESHOLD) {
-            setRecognizedSign(lastStableSignRef.current || "No match found");
-          } else if (!detectedSignName) {
-            setRecognizedSign("Detecting..."); // Show detecting while waiting for stability or no hand
-          } else {
-            setRecognizedSign("Detecting..."); // Keep showing detecting until stable
-          }
-
-          // Sentence building logic (uses raw detectedSignName, but with 1s interval)
-          if (detectionMode === 'sentence') {
-            if (detectedSignName === startSentenceSign?.name && !isSentenceBuilding) {
-              setIsSentenceBuilding(true);
-              setCurrentSentence([]);
-              toast.info("Sentence building started!");
-            } else if (detectedSignName === stopSentenceSign?.name && isSentenceBuilding) {
-              setIsSentenceBuilding(false);
-              toast.info("Sentence building stopped!");
-            } else if (isSentenceBuilding && detectedSignName && detectedSignName !== startSentenceSign?.name && detectedSignName !== stopSentenceSign?.name) {
-              const recognizedSignObject = allTrainedSigns.find(s => s.name === detectedSignName);
-              if (recognizedSignObject && recognizedSignObject.type === 'regular') {
-                setCurrentSentence((prev) => {
-                  if (prev.length === 0 || prev[prev.length - 1] !== detectedSignName) {
-                    toast.success(`Added "${detectedSignName}" to sentence!`);
-                    return [...prev, detectedSignName];
-                  }
-                  return prev;
-                });
-              }
-            }
-          }
-        } else {
+        if (!currentLandmarks) {
           // No hand detected
           lastStableSignRef.current = null;
           consecutiveDetectionsRef.current = 0;
-          setRecognizedSign("No hand detected...");
+          if (recognizedSignRef.current !== "No hand detected...") {
+            setRecognizedSign("No hand detected...");
+          }
+          return; // Exit early
+        }
+
+        // Hand is detected, try to recognize a sign
+        const detectedSignName = recognizeSign(currentLandmarks, allTrainedSigns, 2.0);
+
+        if (detectedSignName && detectedSignName === lastStableSignRef.current) {
+          consecutiveDetectionsRef.current += 1;
+        } else {
+          // New potential sign or no sign detected in this frame, reset stability count
+          lastStableSignRef.current = detectedSignName;
+          consecutiveDetectionsRef.current = 1;
+        }
+
+        if (consecutiveDetectionsRef.current >= STABILITY_THRESHOLD) {
+          // Stable detection achieved
+          const newStableSign = lastStableSignRef.current || "No match found";
+          if (recognizedSignRef.current !== newStableSign) {
+            setRecognizedSign(newStableSign);
+          }
+        } else {
+          // Not stable yet, or lost stability of a previously stable sign
+          if (recognizedSignRef.current !== "Detecting..." && recognizedSignRef.current !== "No hand detected...") {
+            // If we were showing a stable sign, but it's no longer stable,
+            // transition to "Detecting..." to indicate processing.
+            setRecognizedSign("Detecting...");
+          }
+          // If already "Detecting..." or "No hand detected...", do nothing to avoid unnecessary updates.
+        }
+
+        // Sentence building logic (uses raw detectedSignName, but with 1s interval)
+        if (detectionMode === 'sentence') {
+          if (detectedSignName === startSentenceSign?.name && !isSentenceBuilding) {
+            setIsSentenceBuilding(true);
+            setCurrentSentence([]);
+            toast.info("Sentence building started!");
+          } else if (detectedSignName === stopSentenceSign?.name && isSentenceBuilding) {
+            setIsSentenceBuilding(false);
+            toast.info("Sentence building stopped!");
+          } else if (isSentenceBuilding && detectedSignName && detectedSignName !== startSentenceSign?.name && detectedSignName !== stopSentenceSign?.name) {
+            const recognizedSignObject = allTrainedSigns.find(s => s.name === detectedSignName);
+            if (recognizedSignObject && recognizedSignObject.type === 'regular') {
+              setCurrentSentence((prev) => {
+                if (prev.length === 0 || prev[prev.length - 1] !== detectedSignName) {
+                  toast.success(`Added "${detectedSignName}" to sentence!`);
+                  return [...prev, detectedSignName];
+                }
+                return prev;
+              });
+            }
+          }
         }
       }, intervalTime);
     } else {
