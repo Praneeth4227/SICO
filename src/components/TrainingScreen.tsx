@@ -35,10 +35,11 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
 }) => {
   const [newSignName, setNewSignName] = useState<string>("");
   const [isCameraActive, setIsCameraActive] = useState(true);
-  // Now stores an array of hands (NormalizedLandmark[][])
   const latestHandLandmarksRef = useRef<NormalizedLandmark[][] | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [isCapturingSequence, setIsCapturingSequence] = useState<boolean>(false);
+  const captureTargetRef = useRef<{ signId: string; signType: Sign['type'] } | null>(null);
 
-  // Callback now receives multiHandLandmarks directly
   const handleHandLandmarksResults = useCallback((multiHandLandmarks: NormalizedLandmark[][]) => {
     if (multiHandLandmarks && multiHandLandmarks.length > 0) {
       latestHandLandmarksRef.current = multiHandLandmarks;
@@ -47,33 +48,39 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
     }
   }, []);
 
-  const handleAddSign = () => {
-    if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
-      setTrainedSigns((prev) => [
-        ...prev,
-        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [], type: 'regular' },
-      ]);
-      setNewSignName("");
-      toast.success(`Sign "${newSignName.trim()}" added!`);
-    } else if (newSignName.trim()) {
-      toast.error(`Sign "${newSignName.trim()}" already exists.`);
-    } else {
-      toast.error("Sign name cannot be empty.");
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (countdown !== null && countdown > 0) {
+      timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+    } else if (countdown === 0) {
+      if (captureTargetRef.current) {
+        performCapture(captureTargetRef.current.signId, captureTargetRef.current.signType);
+      }
+      setCountdown(null);
+      setIsCapturingSequence(false);
+      captureTargetRef.current = null;
     }
-  };
+    return () => clearTimeout(timer);
+  }, [countdown]);
 
-  const handleCaptureSample = (signId: string, signType: Sign['type'] = 'regular') => {
+  const startCaptureCountdown = (signId: string, signType: Sign['type'] = 'regular') => {
     if (!isCameraActive) {
       toast.error("Camera is not active. Please start the camera first.");
       return;
     }
-    // Check if any hand is detected
+    setIsCapturingSequence(true);
+    captureTargetRef.current = { signId, signType };
+    setCountdown(3);
+    toast.info("Get ready to pose! Capturing in 3...");
+  };
+
+  const performCapture = (signId: string, signType: Sign['type']) => {
     if (!latestHandLandmarksRef.current || latestHandLandmarksRef.current.length === 0) {
       toast.error("No hand detected. Please ensure your hand(s) are visible to capture a sample.");
       return;
     }
 
-    const currentHandsData = latestHandLandmarksRef.current; // This is NormalizedLandmark[][]
+    const currentHandsData = latestHandLandmarksRef.current;
 
     if (signType === 'regular') {
       setTrainedSigns((prev) =>
@@ -82,7 +89,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
             ? {
                 ...sign,
                 samples: sign.samples + 1,
-                landmarkSamples: [...sign.landmarkSamples, currentHandsData], // Store the array of hands
+                landmarkSamples: [...sign.landmarkSamples, currentHandsData],
               }
             : sign
         )
@@ -110,6 +117,21 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         }
         return prev;
       });
+    }
+  };
+
+  const handleAddSign = () => {
+    if (newSignName.trim() && !trainedSigns.some((s) => s.name === newSignName.trim())) {
+      setTrainedSigns((prev) => [
+        ...prev,
+        { id: uuidv4(), name: newSignName.trim(), samples: 0, landmarkSamples: [], type: 'regular' },
+      ]);
+      setNewSignName("");
+      toast.success(`Sign "${newSignName.trim()}" added!`);
+    } else if (newSignName.trim()) {
+      toast.error(`Sign "${newSignName.trim()}" already exists.`);
+    } else {
+      toast.error("Sign name cannot be empty.");
     }
   };
 
@@ -151,11 +173,16 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
             <HandLandmarks isActive={isCameraActive} onResults={handleHandLandmarksResults} />
+            {countdown !== null && countdown > 0 && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-70 text-white text-9xl font-bold z-10">
+                {countdown}
+              </div>
+            )}
             <div className="flex space-x-2">
-              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive}>
+              <Button onClick={() => setIsCameraActive(true)} disabled={isCameraActive || isCapturingSequence}>
                 Start Camera
               </Button>
-              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive}>
+              <Button onClick={() => setIsCameraActive(false)} disabled={!isCameraActive || isCapturingSequence}>
                 Stop Camera
               </Button>
             </div>
@@ -176,9 +203,10 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                 value={newSignName}
                 onChange={(e) => setNewSignName(e.target.value)}
                 onKeyPress={(e) => e.key === "Enter" && handleAddSign()}
+                disabled={isCapturingSequence}
               />
             </div>
-            <Button onClick={handleAddSign} className="w-full">
+            <Button onClick={handleAddSign} className="w-full" disabled={isCapturingSequence}>
               Add Sign
             </Button>
           </CardContent>
@@ -203,11 +231,11 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleCaptureSample(sign.id, 'regular')}
-                        disabled={sign.samples >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                        onClick={() => startCaptureCountdown(sign.id, 'regular')}
+                        disabled={sign.samples >= MAX_SAMPLES_PER_SIGN || !isCameraActive || isCapturingSequence}
                         className="flex items-center"
                       >
-                        <Camera className="mr-2 h-4 w-4" /> Capture Sample ({sign.samples}/{MAX_SAMPLES_PER_SIGN})
+                        <Camera className="mr-2 h-4 w-4" /> Start Capture ({sign.samples}/{MAX_SAMPLES_PER_SIGN})
                       </Button>
                     </div>
                   </div>
@@ -216,6 +244,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                       variant="secondary"
                       size="sm"
                       onClick={() => handleClearSamples(sign.id, 'regular')}
+                      disabled={isCapturingSequence}
                     >
                       Clear Samples
                     </Button>
@@ -223,6 +252,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                       variant="destructive"
                       size="sm"
                       onClick={() => handleDeleteSign(sign.id)}
+                      disabled={isCapturingSequence}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -248,11 +278,11 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleCaptureSample(startSentenceSign?.id || '', 'start_sentence')}
-                disabled={(startSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                onClick={() => startCaptureCountdown(startSentenceSign?.id || '', 'start_sentence')}
+                disabled={(startSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive || isCapturingSequence}
                 className="flex items-center"
               >
-                <Camera className="mr-2 h-4 w-4" /> Capture Sample ({startSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
+                <Camera className="mr-2 h-4 w-4" /> Start Capture ({startSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
               </Button>
             </div>
             <div className="flex justify-end space-x-2 mt-2">
@@ -260,7 +290,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                 variant="secondary"
                 size="sm"
                 onClick={() => handleClearSamples(startSentenceSign?.id || '', 'start_sentence')}
-                disabled={!startSentenceSign}
+                disabled={!startSentenceSign || isCapturingSequence}
               >
                 Clear Samples
               </Button>
@@ -274,11 +304,11 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleCaptureSample(stopSentenceSign?.id || '', 'stop_sentence')}
-                disabled={(stopSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive}
+                onClick={() => startCaptureCountdown(stopSentenceSign?.id || '', 'stop_sentence')}
+                disabled={(stopSentenceSign?.samples || 0) >= MAX_SAMPLES_PER_SIGN || !isCameraActive || isCapturingSequence}
                 className="flex items-center"
               >
-                <Camera className="mr-2 h-4 w-4" /> Capture Sample ({stopSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
+                <Camera className="mr-2 h-4 w-4" /> Start Capture ({stopSentenceSign?.samples || 0}/{MAX_SAMPLES_PER_SIGN})
               </Button>
             </div>
             <div className="flex justify-end space-x-2 mt-2">
@@ -286,7 +316,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
                 variant="secondary"
                 size="sm"
                 onClick={() => handleClearSamples(stopSentenceSign?.id || '', 'stop_sentence')}
-                disabled={!stopSentenceSign}
+                disabled={!stopSentenceSign || isCapturingSequence}
               >
                 Clear Samples
               </Button>
@@ -295,7 +325,7 @@ const TrainingScreen: React.FC<TrainingScreenProps> = ({
         </CardContent>
       </Card>
 
-      <Button onClick={onNext} disabled={!canProceed} className="mt-8 px-8 py-3 text-lg">
+      <Button onClick={onNext} disabled={!canProceed || isCapturingSequence} className="mt-8 px-8 py-3 text-lg">
         Next: Test Signs
       </Button>
     </div>
