@@ -51,7 +51,7 @@ const TranslationScreen: React.FC<TranslationScreenProps> = ({
   const [isSentenceBuilding, setIsSentenceBuilding] = useState(false);
 
   const detectionIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(latestHandLandmarksRef.current); // Initialize with current ref value
+  const latestHandLandmarksRef = useRef<NormalizedLandmark[] | null>(null); // Corrected initialization
 
   // Refs for detection stability and latest state
   const lastStableSignRef = useRef<string | null>(null);
