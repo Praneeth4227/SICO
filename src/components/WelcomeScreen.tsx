@@ -15,7 +15,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
           SI-CO
         </h1>
         <p className="text-xl md:text-2xl lg:text-3xl mb-6 opacity-90">
-          sign-converter
+          SIgn-COnverter
         </p>
         <p className="text-xl md:text-2xl mb-8 opacity-90">
           Train custom hand gesture recognition models and test real-time sign language detection through your webcam.
