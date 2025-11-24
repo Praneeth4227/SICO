@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import WelcomeScreen from "@/components/WelcomeScreen";
 import TrainingScreen from "@/components/TrainingScreen";
 import TranslationScreen from "@/components/TranslationScreen";
-import { MadeWithDyad } from "@/components/made-with-dyad";
+import { Footer } from "@/components/Footer"; // Updated import
 import { Sign } from "@/types";
 
 const Index = () => {
@@ -106,7 +106,7 @@ const Index = () => {
           />
         )}
       </div>
-      <MadeWithDyad />
+      <Footer /> {/* Updated component name */}
     </div>
   );
 };

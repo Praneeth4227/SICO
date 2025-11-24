@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import CompletedSentenceDisplay from "./components/CompletedSentenceDisplay"; // Import the new component
+// import { MadeWithDyad } from "./components/made-with-dyad"; // Removed import
 
 const queryClient = new QueryClient();
 
