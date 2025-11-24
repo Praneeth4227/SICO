@@ -11,10 +11,10 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onGetStarted }) => {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 text-white p-4">
       <div className="text-center max-w-2xl">
-        <h1 className="text-5xl md:text-6xl font-extrabold mb-2 leading-tight">
+        <h1 className="text-6xl md:text-7xl lg:text-8xl font-extrabold mb-2 leading-tight">
           SI-CO
         </h1>
-        <p className="text-xl md:text-2xl mb-6 opacity-90">
+        <p className="text-2xl md:text-3xl lg:text-4xl mb-6 opacity-90">
           sign-converter
         </p>
         <p className="text-xl md:text-2xl mb-8 opacity-90">
